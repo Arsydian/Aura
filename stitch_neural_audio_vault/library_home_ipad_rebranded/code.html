@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AuRA - Library</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "inverse-surface": "#e2e2e2",
+                      "on-secondary-fixed-variant": "#454747",
+                      "on-secondary": "#2f3131",
+                      "on-tertiary-fixed": "#1b1b1b",
+                      "tertiary-container": "#000000",
+                      "surface-container-lowest": "#0e0e0e",
+                      "tertiary-fixed-dim": "#c6c6c6",
+                      "background": "#131313",
+                      "tertiary": "#c6c6c6",
+                      "outline-variant": "#4c4546",
+                      "error-container": "#93000a",
+                      "on-primary-fixed": "#1b1b1b",
+                      "secondary-fixed-dim": "#c6c6c6",
+                      "secondary-fixed": "#e2e2e2",
+                      "surface-container-high": "#2a2a2a",
+                      "error": "#ffb4ab",
+                      "on-primary": "#303030",
+                      "on-secondary-fixed": "#1a1c1c",
+                      "on-primary-container": "#757575",
+                      "surface-bright": "#393939",
+                      "on-surface-variant": "#cfc4c5",
+                      "on-error-container": "#ffdad6",
+                      "gemini-cyan": "#00F0FF",
+                      "on-secondary-container": "#b5b5b5",
+                      "surface": "#131313",
+                      "outline": "#988e90",
+                      "surface-container-low": "#1b1b1b",
+                      "surface-container": "#1f1f1f",
+                      "on-surface": "#e2e2e2",
+                      "on-error": "#690005",
+                      "primary-fixed-dim": "#c6c6c6",
+                      "primary-fixed": "#e2e2e2",
+                      "on-primary-fixed-variant": "#474747",
+                      "on-tertiary-container": "#757575",
+                      "gemini-purple": "#BF5AF2",
+                      "tertiary-fixed": "#e2e2e2",
+                      "surface-tint": "#c6c6c6",
+                      "surface-variant": "#353535",
+                      "secondary-container": "#454747",
+                      "inverse-on-surface": "#303030",
+                      "gemini-pink": "#FF2D55",
+                      "primary": "#c6c6c6",
+                      "frosted-obsidian": "rgba(18, 18, 18, 0.7)",
+                      "primary-container": "#000000",
+                      "on-background": "#e2e2e2",
+                      "silver-text": "#E2E8F0",
+                      "on-tertiary-fixed-variant": "#474747",
+                      "surface-container-highest": "#353535",
+                      "on-tertiary": "#303030",
+                      "secondary": "#c6c6c6",
+                      "inverse-primary": "#5e5e5e",
+                      "surface-dim": "#131313"
+              },
+              "borderRadius": {
+                      "DEFAULT": "1rem",
+                      "lg": "2rem",
+                      "xl": "3rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "margin-mobile": "24px",
+                      "container-radius": "32px",
+                      "margin-desktop": "64px",
+                      "unit": "8px",
+                      "gutter": "16px"
+              },
+              "fontFamily": {
+                      "headline-xl": [
+                              "Inter"
+                      ],
+                      "body-md": [
+                              "Inter"
+                      ],
+                      "label-sm": [
+                              "Inter"
+                      ],
+                      "label-md": [
+                              "Inter"
+                      ],
+                      "headline-lg-mobile": [
+                              "Inter"
+                      ],
+                      "body-lg": [
+                              "Inter"
+                      ],
+                      "headline-lg": [
+                              "Inter"
+                      ]
+              },
+              "fontSize": {
+                      "headline-xl": [
+                              "48px",
+                              {
+                                      "lineHeight": "56px",
+                                      "letterSpacing": "-0.02em",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "body-md": [
+                              "16px",
+                              {
+                                      "lineHeight": "24px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "label-sm": [
+                              "12px",
+                              {
+                                      "lineHeight": "16px",
+                                      "letterSpacing": "0.08em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "label-md": [
+                              "14px",
+                              {
+                                      "lineHeight": "20px",
+                                      "letterSpacing": "0.05em",
+                                      "fontWeight": "500"
+                              }
+                      ],
+                      "headline-lg-mobile": [
+                              "28px",
+                              {
+                                      "lineHeight": "36px",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "body-lg": [
+                              "18px",
+                              {
+                                      "lineHeight": "28px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "headline-lg": [
+                              "32px",
+                              {
+                                      "lineHeight": "40px",
+                                      "letterSpacing": "-0.01em",
+                                      "fontWeight": "600"
+                              }
+                      ]
+              }
+      },
+          },
+        }
+    </script>
+<style>
+        /* Environmental Aura for deep canvas feel */
+        .env-aura {
+            position: absolute;
+            width: 80vw;
+            height: 80vh;
+            border-radius: 50%;
+            filter: blur(120px);
+            opacity: 0.15;
+            pointer-events: none;
+            z-index: 0;
+            background: radial-gradient(circle, #BF5AF2 0%, #00F0FF 50%, transparent 100%);
+            animation: pulse-aura 15s ease-in-out infinite alternate;
+        }
+        @keyframes pulse-aura {
+            0% { transform: scale(1) translate(-10%, -10%); opacity: 0.1; }
+            100% { transform: scale(1.1) translate(10%, 10%); opacity: 0.2; }
+        }
+
+        /* Glassmorphism / Frosted Obsidian core utility */
+        .glass-panel {
+            background-color: rgba(18, 18, 18, 0.7);
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            border: 0.5px solid rgba(226, 232, 240, 0.2);
+        }
+
+        /* Gemini Glow inner shadow/gradient */
+        .gemini-glow {
+            position: relative;
+        }
+        .gemini-glow::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 1px;
+            background: linear-gradient(135deg, rgba(0,240,255,0.4), rgba(191,90,242,0.4));
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            pointer-events: none;
+        }
+
+        /* Hide scrollbar but keep functionality */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-background text-on-surface font-body-md overflow-hidden antialiased flex selection:bg-gemini-cyan/30">
+<!-- Deep Canvas Background Aura -->
+<div class="env-aura top-[-20%] left-[-10%]"></div>
+<div class="env-aura bottom-[-20%] right-[-10%]" style="animation-delay: -7s; background: radial-gradient(circle, #00F0FF 0%, #BF5AF2 50%, transparent 100%);"></div>
+<!-- SideNavBar (from JSON) -->
+<nav class="hidden md:flex flex-col h-screen w-64 fixed left-0 top-0 bg-frosted-obsidian backdrop-blur-2xl border-r border-white/5 py-8 px-4 z-20">
+<!-- Brand / Header -->
+<div class="mb-12 px-4">
+<div class="flex items-center gap-3 mb-2">
+<img alt="User profile" class="w-10 h-10 rounded-full border border-white/10" data-alt="A macro, high-contrast, moody portrait photograph of a person subtly illuminated by neon cyan and deep purple rim lighting, reflecting the Neural Expressive audiobook interface identity. The background is a pitch-black void, emphasizing the 'breathing digital organism' aesthetic." src="https://lh3.googleusercontent.com/aida/AP1WRLuyVLmeKPF_ARELA5YM8weH9asCRcVkTTBbUQ7eDNk0xo6KkBQZ1dllxFnEYdr-uULtAPVBT5jwynU2pQjhduyfg0fVCX2ncwuDVhh6KIllGwhYNiXIC-uATijROFopwyIOIVd8Z4FPrJ9kvXqZ5DHHdQhEiZ5pfR4vS95o2ui41zMzwxB3eCriaSzKGQiictu-LP_XgRcNBswxPf5bTSTU7rQF-tKptZ8TK_UFRazHWoyqzmglqES4Xesz"/>
+<div>
+<h2 class="font-headline-lg text-headline-lg text-gemini-cyan leading-tight tracking-tight text-xl font-bold">AuRA Library</h2>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Connected</p>
+</div>
+</div>
+</div>
+<!-- Navigation Links -->
+<div class="flex flex-col gap-2 flex-grow">
+<!-- Active Tab: Library -->
+<a class="flex items-center gap-4 bg-secondary-container text-on-secondary-container rounded-full px-6 py-3 scale-98 transition-all duration-200" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">library_books</span>
+<span class="font-label-md text-label-md">Library</span>
+</a>
+<a class="flex items-center gap-4 text-on-surface-variant px-6 py-3 hover:bg-surface-container-high rounded-full transition-colors" href="#">
+<span class="material-symbols-outlined">play_circle</span>
+<span class="font-label-md text-label-md">Player</span>
+</a>
+<a class="flex items-center gap-4 text-on-surface-variant px-6 py-3 hover:bg-surface-container-high rounded-full transition-colors" href="#">
+<span class="material-symbols-outlined">search</span>
+<span class="font-label-md text-label-md">Search</span>
+</a>
+<a class="flex items-center gap-4 text-on-surface-variant px-6 py-3 hover:bg-surface-container-high rounded-full transition-colors" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span class="font-label-md text-label-md">Settings</span>
+</a>
+</div>
+<!-- CTA -->
+<button class="mb-8 w-full glass-panel rounded-full py-3 px-6 flex items-center justify-center gap-2 text-on-surface hover:bg-surface-container-highest transition-colors gemini-glow">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span class="font-label-md text-label-md font-semibold">New Playlist</span>
+</button>
+<!-- Footer Links -->
+<div class="flex flex-col gap-2 mt-auto border-t border-white/5 pt-6">
+<a class="flex items-center gap-4 text-on-surface-variant px-6 py-2 hover:text-on-surface transition-colors" href="#">
+<span class="material-symbols-outlined text-[18px]">help</span>
+<span class="font-label-sm text-label-sm">Support</span>
+</a>
+<a class="flex items-center gap-4 text-on-surface-variant px-6 py-2 hover:text-on-surface transition-colors" href="#">
+<span class="material-symbols-outlined text-[18px]">info</span>
+<span class="font-label-sm text-label-sm">About</span>
+</a>
+</div>
+</nav>
+<!-- Main Content Area -->
+<main class="flex-1 ml-0 md:ml-64 h-screen overflow-y-auto no-scrollbar relative z-10 px-margin-mobile md:px-margin-desktop py-8 md:py-12">
+<!-- Header Section -->
+<header class="flex justify-between items-end mb-12">
+<div>
+<h1 class="font-headline-xl text-headline-xl text-on-surface mb-2 tracking-tight">Library</h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant">Your synaptic collection.</p>
+</div>
+<div class="flex gap-4">
+<button class="w-12 h-12 rounded-full glass-panel flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-colors">
+<span class="material-symbols-outlined">filter_list</span>
+</button>
+<button class="w-12 h-12 rounded-full glass-panel flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-colors">
+<span class="material-symbols-outlined">grid_view</span>
+</button>
+</div>
+</header>
+<!-- Now Playing Hero Card -->
+<section class="mb-16">
+<div class="glass-panel rounded-container-radius p-8 relative overflow-hidden group">
+<!-- Dynamic background gradient for active playback -->
+<div class="absolute inset-0 bg-gradient-to-br from-gemini-purple/20 via-transparent to-gemini-cyan/20 opacity-50 pointer-events-none mix-blend-screen transition-opacity duration-700"></div>
+<div class="flex flex-col md:flex-row gap-8 relative z-10 items-center md:items-start">
+<!-- Book Cover -->
+<div class="w-48 h-48 md:w-64 md:h-64 flex-shrink-0 rounded-2xl overflow-hidden shadow-[0_0_40px_rgba(0,240,255,0.15)] transition-transform duration-500 group-hover:scale-[1.02]">
+<img alt="Neuromancer Cover Art" class="w-full h-full object-cover" data-alt="A dark, atmospheric digital artwork representing a cyberpunk aesthetic. The scene features dense, abstract circuit-like structures bathed in moody neon purples and cyans against a pitch-black background. It evokes a sense of deep focus and digital mystery, aligning with a high-fidelity 'Neural Expressive' audiobook cover for a sci-fi classic." src="https://lh3.googleusercontent.com/aida/AP1WRLv34pdRB8qpy9YHJ-jj8zwaslarxysjbqowbOLrvD8vpWwk2VWjrW8uRZAfHX-IqV0mAaZj9WMegpIaVFFd7eNOKYaqu8w4UY8DMx5yY4oON36XtveC1ZvcPoybSxP-4_FD2YgqrY4xzqrCkRXA_WBF4Fisy0gVl2rHbDkNUvfEVDZgsnjmCQThxLFsiFmPsZptoyuDsZtYiCR9yvye0kLG7rd1NfEYYhcoQ4dGR_D8U54lCQA9sXDOk8M"/>
+</div>
+<!-- Playback Info & Controls -->
+<div class="flex-1 flex flex-col justify-center h-full pt-4 md:pt-8 w-full">
+<div class="flex items-center gap-2 mb-3">
+<span class="material-symbols-outlined text-gemini-cyan text-[16px]">graphic_eq</span>
+<span class="font-label-sm text-label-sm text-gemini-cyan uppercase tracking-widest">Now Playing</span>
+</div>
+<h2 class="font-headline-lg text-headline-lg text-on-surface mb-2 font-bold tracking-tight">Neuromancer</h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mb-8">William Gibson • Narrated by Robertson Dean</p>
+<!-- Progress Bar (Liquid Physics style) -->
+<div class="mb-6 w-full">
+<div class="flex justify-between font-label-sm text-label-sm text-on-surface-variant mb-2">
+<span>04:12:33</span>
+<span>-06:45:10</span>
+</div>
+<div class="h-2 w-full bg-surface-container-high rounded-full relative overflow-hidden cursor-pointer group/progress">
+<div class="absolute top-0 left-0 h-full w-[45%] bg-gradient-to-r from-gemini-purple to-gemini-cyan rounded-full"></div>
+<!-- Ripple effect behind progress -->
+<div class="absolute top-0 left-0 h-full w-full bg-white/5 opacity-0 group-hover/progress:opacity-100 transition-opacity"></div>
+</div>
+</div>
+<!-- Controls -->
+<div class="flex items-center gap-6 md:gap-8">
+<button class="text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined text-[28px]">replay_10</span>
+</button>
+<button class="w-16 h-16 rounded-full bg-on-surface text-surface flex items-center justify-center hover:scale-105 transition-transform shadow-[0_0_20px_rgba(226,232,240,0.3)]">
+<span class="material-symbols-outlined text-[32px]" style="font-variation-settings: 'FILL' 1;">pause</span>
+</button>
+<button class="text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined text-[28px]">forward_30</span>
+</button>
+<div class="flex-1"></div>
+<button class="text-on-surface-variant hover:text-on-surface transition-colors hidden md:block">
+<span class="material-symbols-outlined">more_horiz</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Genres Section -->
+<section class="mb-16">
+<h3 class="font-body-lg text-body-lg text-on-surface font-semibold mb-6">Synaptic Pathways</h3>
+<div class="flex gap-4 overflow-x-auto pb-4 no-scrollbar">
+<button class="flex-shrink-0 px-6 py-2 rounded-full glass-panel text-gemini-cyan border border-gemini-cyan/30 hover:bg-gemini-cyan/10 transition-colors font-label-md text-label-md whitespace-nowrap">
+                    Sci-Fi &amp; Cyberpunk
+                </button>
+<button class="flex-shrink-0 px-6 py-2 rounded-full glass-panel text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors font-label-md text-label-md whitespace-nowrap">
+                    Dark Fantasy
+                </button>
+<button class="flex-shrink-0 px-6 py-2 rounded-full glass-panel text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors font-label-md text-label-md whitespace-nowrap">
+                    Hard Science
+                </button>
+<button class="flex-shrink-0 px-6 py-2 rounded-full glass-panel text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors font-label-md text-label-md whitespace-nowrap">
+                    Philosophical Fiction
+                </button>
+<button class="flex-shrink-0 px-6 py-2 rounded-full glass-panel text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors font-label-md text-label-md whitespace-nowrap">
+                    AI Ethics
+                </button>
+</div>
+</section>
+<!-- Recent Books Grid -->
+<section>
+<div class="flex justify-between items-end mb-6">
+<h3 class="font-body-lg text-body-lg text-on-surface font-semibold">Recent Downloads</h3>
+<button class="font-label-sm text-label-sm text-gemini-cyan hover:underline">View All</button>
+</div>
+<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6">
+<!-- Book Card 1 -->
+<div class="group cursor-pointer">
+<div class="glass-panel rounded-2xl aspect-[3/4] mb-4 relative overflow-hidden">
+<img alt="Snow Crash Cover" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500" data-alt="A gritty, high-contrast digital illustration of a futuristic, neon-lit cityscape reflecting in a puddle. The color palette features deep blacks, vibrant cyan, and magenta, capturing a cyberpunk mood suitable for a premium audiobook cover." src="https://lh3.googleusercontent.com/aida/AP1WRLs7fq2Jq7NPB4RWLmARvdNrJtIxOFxnAArQLpFmg4Sq_W2VhYZyO8D88JtsdrWU1Otziy0hNoDagRtJbzpTGYLs39bH9NFVRMYsXLcLyXH8heZvAPbTBT7Uita6DWi4JEAeggPAonX_BcNSfuTMglkXiVYI2MJX85pdggyuY3hLgKyUw8gi-45kjfZ72FDYgZLi_pOxYGnxTIFEBRIUZCnvZ1uvsUEmsyW_hARDPXUlveX7513Rerw0ZHzH"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-center pb-6">
+<div class="w-12 h-12 rounded-full bg-on-surface/20 backdrop-blur-md flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+</div>
+</div>
+<h4 class="font-label-md text-label-md text-on-surface font-semibold truncate">Snow Crash</h4>
+<p class="font-label-sm text-label-sm text-on-surface-variant truncate">Neal Stephenson</p>
+</div>
+<!-- Book Card 2 -->
+<div class="group cursor-pointer">
+<div class="glass-panel rounded-2xl aspect-[3/4] mb-4 relative overflow-hidden">
+<img alt="Dune Cover" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500" data-alt="A minimalist, highly textured digital artwork of vast, sweeping sand dunes under a dark, starless sky. A subtle, mysterious glow emanates from just below the horizon in warm amber tones, contrasting with the overall deep canvas aesthetic." src="https://lh3.googleusercontent.com/aida/AP1WRLveMDmmEixC5oQnBCjzISYcZZ7rksueoWCXduP59wTsTeTd5-NO7hSBvj-1HUZxrSgfw2_wpjh4YBc1ATVYlqbKr-8G7F3lmWj9Obi0BZaNMucVhn_v7DaxFWERPEmS6ep747wQIQYrJdZIOuRbvLfD-wrJe6eZA-NnAaC962OPb4RUFRS93njSI3-fiQg5DkosqkRRwljb-X_hu9phogCDM5tuC3vB1HbRPHAKksvbSLCaC_e6HpgsEllw"/>
+<div class="absolute top-3 right-3 bg-frosted-obsidian rounded-full px-2 py-1 flex items-center gap-1 border border-white/10">
+<span class="material-symbols-outlined text-[14px] text-gemini-cyan">done</span>
+<span class="font-label-sm text-label-sm text-[10px]">100%</span>
+</div>
+<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-center pb-6">
+<div class="w-12 h-12 rounded-full bg-on-surface/20 backdrop-blur-md flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+</div>
+</div>
+<h4 class="font-label-md text-label-md text-on-surface font-semibold truncate">Dune</h4>
+<p class="font-label-sm text-label-sm text-on-surface-variant truncate">Frank Herbert</p>
+</div>
+<!-- Book Card 3 -->
+<div class="group cursor-pointer">
+<div class="glass-panel rounded-2xl aspect-[3/4] mb-4 relative overflow-hidden">
+<img alt="Do Androids Dream Cover" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500" data-alt="An abstract, moody digital composition featuring metallic textures and glowing optic-like spheres in deep shadows. The lighting is cold and artificial, using stark white and cool blue accents against a predominantly pitch-black background, fitting a classic sci-fi audiobook theme." src="https://lh3.googleusercontent.com/aida/AP1WRLtxx1uzqApxkFRn2HXjtrF-3Icgl7dWzNw75EfHqTWqMAVTMN5humwm7D4G0F7rbhq6Y-zyop4bS16YqxZML1efrc2lDuMS0InWbeAUDQvgy5I7dxuj4HMq55TYBz98ZHW4bvD6OS8nN1SYFAmoQreBg1sR4yfixoG8wzREd0cpeT4MjHVOIlgfo5YPPUQI24JzQBUIr7KsTec11n5PCoeFgnfUeupWjJMmgKarahm7zzQqF2ec0DFe4cZJ"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-center pb-6">
+<div class="w-12 h-12 rounded-full bg-on-surface/20 backdrop-blur-md flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+</div>
+</div>
+<h4 class="font-label-md text-label-md text-on-surface font-semibold truncate">Do Androids Dream...</h4>
+<p class="font-label-sm text-label-sm text-on-surface-variant truncate">Philip K. Dick</p>
+</div>
+<!-- Book Card 4 -->
+<div class="group cursor-pointer">
+<div class="glass-panel rounded-2xl aspect-[3/4] mb-4 relative overflow-hidden flex items-center justify-center border-dashed border-white/20 hover:border-gemini-cyan/50 transition-colors">
+<div class="text-center">
+<span class="material-symbols-outlined text-[32px] text-on-surface-variant mb-2">add_circle</span>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Discover More</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Padding for scrolling past the bottom on tablet -->
+<div class="h-24 md:h-12 w-full"></div>
+</main>
+</body></html>

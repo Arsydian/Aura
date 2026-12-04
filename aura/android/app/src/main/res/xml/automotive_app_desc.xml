@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Declares Aura as an Android Auto MEDIA app. Without this descriptor (and
+     its meta-data pointer in AndroidManifest.xml) Android Auto ignores the
+     app entirely, even though the MediaBrowserService is exported. -->
+<automotiveApp>
+    <uses name="media"/>
+</automotiveApp>

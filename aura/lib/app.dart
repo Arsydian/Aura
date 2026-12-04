@@ -1,0 +1,127 @@
+// Root widget: theme + router + auth-driven redirects.
+//
+// Routing rules:
+//   * While the stored session is loading → splash.
+//   * No session → /login.
+//   * Session present and at splash or login → /home.
+// The router refreshes whenever the auth state changes (login, logout,
+// server switch), driven by a listenable bridged from Riverpod.
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'core/theme/aura_colors.dart';
+import 'core/theme/aura_theme.dart';
+import 'core/widgets/aura_background.dart';
+import 'data/providers.dart';
+import 'features/item_detail/item_detail_screen.dart';
+import 'features/library/library_browse_screen.dart';
+import 'features/downloads/downloads_screen.dart';
+import 'features/onboarding/login_screen.dart';
+import 'features/player/now_playing_screen.dart';
+import 'features/shell/home_shell.dart';
+
+/// GoRouter wired to the auth state.
+final routerProvider = Provider<GoRouter>((ref) {
+  // Bump a ValueNotifier on every auth change so GoRouter re-evaluates
+  // redirects without rebuilding the whole router.
+  final refresh = ValueNotifier(0);
+  ref.listen(authProvider, (_, _) => refresh.value++);
+  ref.onDispose(refresh.dispose);
+
+  return GoRouter(
+    refreshListenable: refresh,
+    initialLocation: '/',
+    redirect: (context, state) {
+      final auth = ref.read(authProvider);
+      final loggingIn = state.matchedLocation == '/login';
+      final atSplash = state.matchedLocation == '/';
+
+      // While auth is resolving, stay put on splash or login (a login
+      // submission flips authProvider to loading — yanking the user off
+      // /login mid-attempt would destroy the form and swallow errors).
+      if (auth.isLoading) return (atSplash || loggingIn) ? null : '/';
+      final signedIn = auth.value != null;
+
+      if (!signedIn && !loggingIn) return '/login';
+      if (signedIn && (atSplash || loggingIn)) {
+        // Allow staying on /login when adding a *second* server: only
+        // redirect when the user landed there implicitly (splash/startup).
+        if (atSplash) return '/home';
+      }
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/', builder: (_, _) => const _SplashScreen()),
+      GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+      GoRoute(path: '/home', builder: (_, _) => const HomeShell()),
+      GoRoute(
+        path: '/item/:id',
+        builder: (_, state) => ItemDetailScreen(itemId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/browse',
+        builder: (_, state) => LibraryBrowseScreen(
+          genre: state.uri.queryParameters['genre'],
+          authorId: state.uri.queryParameters['authorId'],
+          authorName: state.uri.queryParameters['author'],
+          narrator: state.uri.queryParameters['narrator'],
+          seriesId: state.uri.queryParameters['seriesId'],
+          seriesName: state.uri.queryParameters['series'],
+        ),
+      ),
+      GoRoute(path: '/player', builder: (_, _) => const NowPlayingScreen()),
+      GoRoute(path: '/downloads', builder: (_, _) => const DownloadsScreen()),
+    ],
+  );
+});
+
+/// The root MaterialApp.
+class AuraApp extends ConsumerWidget {
+  const AuraApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return MaterialApp.router(
+      title: 'Aura',
+      debugShowCheckedModeBanner: false,
+      theme: buildAuraTheme(),
+      routerConfig: ref.watch(routerProvider),
+    );
+  }
+}
+
+/// Minimal splash shown while the stored session is restored at startup.
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: AuraBackground(
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // The launch logo carries over from the native splash so the
+              // brand stays on screen while the stored session is restored.
+              Image(
+                image: AssetImage('assets/branding/aura_logo.png'),
+                width: 160,
+                height: 160,
+                filterQuality: FilterQuality.medium,
+              ),
+              SizedBox(height: 32),
+              SizedBox(
+                width: 32,
+                height: 32,
+                child:
+                    CircularProgressIndicator(strokeWidth: 2.5, color: AuraColors.geminiCyan),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

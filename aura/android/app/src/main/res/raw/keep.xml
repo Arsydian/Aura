@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Release builds shrink resources, but audio_service looks its media
+     notification icons up by NAME at runtime (rewind / fast-forward /
+     play / pause), so the shrinker sees them as unused and strips them.
+     Without these the notification builder throws ("You must specify an
+     icon resource id to build a CustomAction"), the media notification
+     never appears, startForeground() is never reached, and Android
+     freezes the app — stopping playback — minutes after the screen
+     turns off. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/audio_service_*" />

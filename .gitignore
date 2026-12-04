@@ -1,0 +1,12 @@
+# macOS
+.DS_Store
+
+# Claude Code local (per-machine) settings
+**/.claude/settings.local.json
+
+# On-device debug log exported from the app
+/aura_log.txt
+
+# Android build output not covered by aura/.gitignore
+aura/android/build/
+aura/android/.kotlin/
