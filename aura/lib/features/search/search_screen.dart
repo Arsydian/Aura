@@ -164,7 +164,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                   },
                                 ).toString()),
                               ),
-                            if (results.narrators.isNotEmpty)
+                            // Servers with narrator ids (AuraWeb) filter
+                            // by id; ABS filters by name.
+                            if (results.narratorRefs.isNotEmpty)
+                              _PeopleSection(
+                                label: 'NARRATORS',
+                                names: [for (final n in results.narratorRefs) n.name],
+                                onTap: (i) => context.push(Uri(
+                                  path: '/browse',
+                                  queryParameters: {
+                                    'narrator': results.narratorRefs[i].name,
+                                    'narratorId': results.narratorRefs[i].id,
+                                  },
+                                ).toString()),
+                              )
+                            else if (results.narrators.isNotEmpty)
                               _PeopleSection(
                                 label: 'NARRATORS',
                                 names: results.narrators,

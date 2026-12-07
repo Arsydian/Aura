@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/aura_colors.dart';
 import '../../../core/theme/aura_theme.dart';
 import '../../../core/theme/aura_typography.dart';
+import '../../../api/aura_backend.dart';
 import '../../../core/widgets/frosted_container.dart';
 import '../../../data/providers.dart';
 
@@ -77,7 +78,13 @@ class _ServerSheet extends ConsumerWidget {
                         : AuraColors.onSurfaceVariant,
                   ),
                   title: Text(server.name, style: AuraTypography.bodyMd),
-                  subtitle: Text(server.username, style: AuraTypography.labelSmDim),
+                  // Servers of both kinds can be saved side by side; say
+                  // which is which.
+                  subtitle: Text(
+                      server.kind == BackendKind.auraweb
+                          ? '${server.username} • AuraWeb'
+                          : server.username,
+                      style: AuraTypography.labelSmDim),
                   onTap: () async {
                     // Quick switch, then close the sheet.
                     await ref.read(authProvider.notifier).switchServer(server.id);

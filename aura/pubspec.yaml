@@ -51,6 +51,8 @@ dependencies:
   package_info_plus: ^10.2.0
   share_plus: ^13.2.0
   path_provider: ^2.1.6
+  # QR scanning for AuraWeb pairing (Settings → Devices → Pair a device).
+  mobile_scanner: ^7.0.1
 
 dev_dependencies:
   flutter_test:

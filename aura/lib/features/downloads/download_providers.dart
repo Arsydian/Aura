@@ -102,7 +102,8 @@ class DownloadController extends Notifier<Map<String, DownloadTask>> {
     try {
       // A session is the server's own answer to "what files make up this
       // book" — including per-track offsets. forceDirectPlay because a
-      // transcoded session yields HLS playlists, not saveable audio.
+      // transcoded session yields HLS playlists, not saveable audio. (On
+      // AuraWeb the "session" is built from item detail; nothing opens.)
       final session = await api.play(
         itemId,
         deviceId: ref.read(deviceIdProvider),
@@ -117,7 +118,9 @@ class DownloadController extends Notifier<Map<String, DownloadTask>> {
       var bytes = 0;
 
       for (final (i, track) in tracks.indexed) {
-        final ext = _extensionFor(track.contentUrl);
+        // AuraWeb stream URLs have no extension; its tracks name their file.
+        final ext = _extensionFor(
+            track.filename.isNotEmpty ? track.filename : track.contentUrl);
         final path = '${dir.path}/track_${i.toString().padLeft(3, '0')}$ext';
         // Weight progress by duration so the bar tracks the book, not files.
         final before = saved.fold<double>(0, (s, t) => s + t.duration);
@@ -149,7 +152,7 @@ class DownloadController extends Notifier<Map<String, DownloadTask>> {
       String? coverPath;
       try {
         coverPath = '${dir.path}/cover.img';
-        await api.downloadTo(api.coverUrlForCar(itemId), coverPath,
+        await api.downloadTo(api.coverDownloadUrl(itemId), coverPath,
             cancelToken: cancel);
         bytes += File(coverPath).existsSync() ? File(coverPath).lengthSync() : 0;
       } catch (_) {
@@ -170,13 +173,16 @@ class DownloadController extends Notifier<Map<String, DownloadTask>> {
       ));
 
       // Close the session we opened purely to enumerate files, without
-      // moving the listener's position.
-      try {
-        await api.closeSession(session.id,
-            currentTime: session.currentTime,
-            timeListened: 0,
-            duration: session.duration);
-      } catch (_) {/* best effort */}
+      // moving the listener's position. (AuraWeb opened none — and its
+      // closeSession would write progress.)
+      if (api.hasServerSessions) {
+        try {
+          await api.closeSession(session.id,
+              currentTime: session.currentTime,
+              timeListened: 0,
+              duration: session.duration);
+        } catch (_) {/* best effort */}
+      }
 
       AuraLog.warn('aura-dl',
           'downloaded $itemId (${saved.length} tracks, ${bytes ~/ 1024}KB)');

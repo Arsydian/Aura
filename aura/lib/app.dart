@@ -66,6 +66,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           authorId: state.uri.queryParameters['authorId'],
           authorName: state.uri.queryParameters['author'],
           narrator: state.uri.queryParameters['narrator'],
+          narratorId: state.uri.queryParameters['narratorId'],
           seriesId: state.uri.queryParameters['seriesId'],
           seriesName: state.uri.queryParameters['series'],
         ),
@@ -77,11 +78,37 @@ final routerProvider = Provider<GoRouter>((ref) {
 });
 
 /// The root MaterialApp.
-class AuraApp extends ConsumerWidget {
+///
+/// Also tells the active backend when the app comes and goes from the
+/// foreground: AuraWeb polls for progress changes only while visible, and
+/// catches up the moment the app is resumed. (ABS's socket ignores this.)
+class AuraApp extends ConsumerStatefulWidget {
   const AuraApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AuraApp> createState() => _AuraAppState();
+}
+
+class _AuraAppState extends ConsumerState<AuraApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.read(absApiProvider)?.setForeground(true),
+      onHide: () => ref.read(absApiProvider)?.setForeground(false),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return MaterialApp.router(
       title: 'Aura',
       debugShowCheckedModeBanner: false,

@@ -8,6 +8,7 @@ class ListeningStats {
     this.todaySeconds = 0,
     this.days = const {},
     this.itemsFinished = 0,
+    this.serverStreakDays,
   });
 
   factory ListeningStats.fromJson(Map<String, dynamic> json) {
@@ -29,11 +30,17 @@ class ListeningStats {
   final Map<String, double> days;
   final int itemsFinished;
 
+  /// Current streak as computed by the server in the listener's own time
+  /// zone (AuraWeb). Null on ABS, where [streakDays] works it out from [days].
+  final int? serverStreakDays;
+
   Duration get totalTime => Duration(seconds: totalTimeSeconds.round());
 
   /// Current consecutive-day streak ending today (or yesterday, so an
   /// unfinished today doesn't break the streak).
   int streakDays(DateTime now) {
+    final fromServer = serverStreakDays;
+    if (fromServer != null) return fromServer;
     String key(DateTime d) =>
         '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     var cursor = DateTime(now.year, now.month, now.day);

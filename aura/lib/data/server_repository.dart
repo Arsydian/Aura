@@ -1,15 +1,19 @@
 // Multi-server registry.
 //
-// Aura supports several ABS servers with quick switching. Non-secret config
-// (id, name, URL, username, default library) lives in SharedPreferences as
-// JSON; the token pair for each server lives in the platform keychain/
-// keystore via flutter_secure_storage, keyed by server id.
+// Aura supports several servers — Audiobookshelf and AuraWeb, side by side —
+// with quick switching. Non-secret config (id, kind, name, URL, username,
+// default library) lives in SharedPreferences as JSON; secrets live in the
+// platform keychain/keystore via flutter_secure_storage, keyed by server id:
+//   aura.tokens.<serverId>  — access/refresh token pair (both kinds)
+//   aura.access.<serverId>  — AuraWeb's Cloudflare Access service token
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Saved connection details for one ABS server (no secrets).
+import '../api/aura_backend.dart';
+
+/// Saved connection details for one server (no secrets).
 class ServerConfig {
   const ServerConfig({
     required this.id,
@@ -17,14 +21,18 @@ class ServerConfig {
     required this.url,
     required this.username,
     this.defaultLibraryId,
+    this.kind = BackendKind.abs,
   });
 
+  /// Entries saved before [kind] existed have no "kind" key and are ABS —
+  /// the only server type Aura supported then.
   factory ServerConfig.fromJson(Map<String, dynamic> json) => ServerConfig(
         id: json['id'] as String,
         name: json['name'] as String,
         url: json['url'] as String,
         username: json['username'] as String? ?? '',
         defaultLibraryId: json['defaultLibraryId'] as String?,
+        kind: BackendKind.parse(json['kind']),
       );
 
   final String id;
@@ -39,12 +47,16 @@ class ServerConfig {
   /// Library to open on launch for this server.
   final String? defaultLibraryId;
 
+  /// Which protocol the server speaks.
+  final BackendKind kind;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
         'url': url,
         'username': username,
         'defaultLibraryId': defaultLibraryId,
+        'kind': kind.name,
       };
 
   ServerConfig copyWith({String? name, String? defaultLibraryId}) => ServerConfig(
@@ -53,14 +65,27 @@ class ServerConfig {
         url: url,
         username: username,
         defaultLibraryId: defaultLibraryId ?? this.defaultLibraryId,
+        kind: kind,
       );
 }
 
 /// A server's secret token pair, stored in secure storage.
 class ServerTokens {
-  const ServerTokens({required this.accessToken, this.refreshToken});
+  const ServerTokens({required this.accessToken, this.refreshToken, this.expiresAt});
   final String accessToken;
   final String? refreshToken;
+
+  /// Epoch millis when [accessToken] expires, when the server says (AuraWeb).
+  final int? expiresAt;
+}
+
+/// AuraWeb's Cloudflare Access service token: sent on every request so
+/// Access lets it through to the Worker. Shared by all devices; each
+/// device's own identity is its bearer token.
+class AccessCredentials {
+  const AccessCredentials({required this.clientId, required this.clientSecret});
+  final String clientId;
+  final String clientSecret;
 }
 
 class ServerRepository {
@@ -131,18 +156,27 @@ class ServerRepository {
 
   // ── Tokens (secure storage) ───────────────────────────────────────────────
 
-  Future<void> saveTokens(String serverId, String accessToken, String? refreshToken) async {
+  /// [expiresAt] (epoch millis) is stored only when known (AuraWeb), so ABS
+  /// entries are written exactly as before.
+  Future<void> saveTokens(String serverId, String accessToken, String? refreshToken,
+      {int? expiresAt}) async {
     await _secure.write(
       key: 'aura.tokens.$serverId',
-      value: jsonEncode({'access': accessToken, 'refresh': refreshToken}),
+      value: jsonEncode({
+        'access': accessToken,
+        'refresh': refreshToken,
+        'expiresAt': ?expiresAt,
+      }),
     );
   }
 
   /// Drops a server's tokens but keeps it in the registry. Used when the
   /// server rejects the refresh token: the entry (URL, username, default
-  /// library) survives so signing back in only costs a password.
+  /// library) survives so signing back in only costs a password. An AuraWeb
+  /// server's service token goes too — pairing again delivers a fresh one.
   Future<void> clearTokens(String serverId) async {
     await _secure.delete(key: 'aura.tokens.$serverId');
+    await _secure.delete(key: 'aura.access.$serverId');
   }
 
   Future<ServerTokens?> getTokens(String serverId) async {
@@ -151,6 +185,29 @@ class ServerRepository {
     final json = jsonDecode(raw) as Map<String, dynamic>;
     final access = json['access'] as String?;
     if (access == null) return null;
-    return ServerTokens(accessToken: access, refreshToken: json['refresh'] as String?);
+    return ServerTokens(
+      accessToken: access,
+      refreshToken: json['refresh'] as String?,
+      expiresAt: (json['expiresAt'] as num?)?.toInt(),
+    );
+  }
+
+  // ── AuraWeb service token (secure storage) ────────────────────────────────
+
+  Future<void> saveAccessCredentials(String serverId, AccessCredentials credentials) =>
+      _secure.write(
+        key: 'aura.access.$serverId',
+        value: jsonEncode(
+            {'clientId': credentials.clientId, 'clientSecret': credentials.clientSecret}),
+      );
+
+  Future<AccessCredentials?> getAccessCredentials(String serverId) async {
+    final raw = await _secure.read(key: 'aura.access.$serverId');
+    if (raw == null) return null;
+    final json = jsonDecode(raw) as Map<String, dynamic>;
+    final id = json['clientId'] as String?;
+    final secret = json['clientSecret'] as String?;
+    if (id == null || secret == null) return null;
+    return AccessCredentials(clientId: id, clientSecret: secret);
   }
 }

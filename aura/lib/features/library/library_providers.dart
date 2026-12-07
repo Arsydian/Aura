@@ -1,6 +1,6 @@
 // Riverpod providers for library browsing: libraries, home shelves, item
-// details, and search. All of them derive from the active session's AbsApi,
-// so switching servers automatically refreshes every screen.
+// details, and search. All of them derive from the active session's backend
+// (ABS or AuraWeb), so switching servers automatically refreshes every screen.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/models/library.dart';

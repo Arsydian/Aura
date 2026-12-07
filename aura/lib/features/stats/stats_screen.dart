@@ -1,7 +1,8 @@
 // Listening stats dashboard.
 //
-// Built from GET /api/me/listening-stats (per-day seconds + totals) and the
-// local progress map (finished count). Rendered as Neural Expressive glass
+// Built from the server's listening stats (ABS: GET /api/me/listening-stats;
+// AuraWeb: GET /api/v1/me/stats — per-day seconds + totals, and on AuraWeb the
+// streak too) and the local progress map (finished count). Rendered as Neural Expressive glass
 // cards: headline numbers, a 14-day activity bar chart, and the streak.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

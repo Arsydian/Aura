@@ -1,8 +1,9 @@
 // User listening-progress state.
 //
-// A single map of "itemId|episodeId" → MediaProgress, seeded from
-// GET /api/me and kept live by Socket.IO pushes (progress changes made by
-// other clients) plus local writes from the player.
+// A single map of "itemId|episodeId" → MediaProgress, seeded from the server
+// (ABS: GET /api/me; AuraWeb: GET /progress) and kept live by the backend's
+// progress updates — Socket.IO pushes on ABS, polling on AuraWeb — plus local
+// writes from the player.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models/media_progress.dart';
@@ -18,20 +19,19 @@ class ProgressController extends AsyncNotifier<Map<String, MediaProgress>> {
     final api = ref.watch(absApiProvider);
     if (api == null) return const {};
 
-    // Live updates: merge any socket-pushed progress into the map.
-    final socket = ref.watch(absSocketProvider);
-    if (socket != null) {
-      final sub = socket.progressUpdates.listen(upsert);
-      ref.onDispose(sub.cancel);
-    }
+    // Live updates: merge progress changed by other clients into the map.
+    // Listening is what starts them (socket connect / poll timer), and
+    // cancelling on dispose stops them.
+    final sub = api.progressUpdates.listen(upsert);
+    ref.onDispose(sub.cancel);
 
-    final me = await api.getMe();
+    final progress = await api.getAllProgress();
     return {
-      for (final p in me.mediaProgress) progressKey(p.libraryItemId, p.episodeId): p,
+      for (final p in progress) progressKey(p.libraryItemId, p.episodeId): p,
     };
   }
 
-  /// Inserts/updates one progress row (from socket events or the player),
+  /// Inserts/updates one progress row (from live updates or the player),
   /// keeping whichever side is newest.
   void upsert(MediaProgress progress) {
     final current = state.value ?? const {};

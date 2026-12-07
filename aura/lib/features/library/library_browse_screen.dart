@@ -6,11 +6,10 @@
 //     offered; or
 //   * the plain "View all" entry from the library home — no preset, so the
 //     user gets both a sort control and a filter sheet (genre / status).
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../api/aura_backend.dart';
 import '../../api/models/library_item.dart';
 import '../../core/responsive/breakpoints.dart';
 import '../../core/theme/aura_colors.dart';
@@ -21,23 +20,24 @@ import '../../data/providers.dart';
 import 'library_providers.dart';
 import 'widgets/item_card.dart';
 
-/// A selectable sort field mapped to its ABS sort key. [descByDefault] picks
-/// the natural order when the user first chooses it (newest-added first, etc.).
-typedef _SortOption = ({String label, String key, bool descByDefault});
+/// A selectable sort field. Each backend maps [ItemSort] to its own sort key.
+/// [descByDefault] picks the natural order when the user first chooses it
+/// (newest-added first, etc.).
+typedef _SortOption = ({String label, ItemSort key, bool descByDefault});
 
 const _sortOptions = <_SortOption>[
-  (label: 'Title', key: 'media.metadata.title', descByDefault: false),
-  (label: 'Author', key: 'media.metadata.authorName', descByDefault: false),
-  (label: 'Recently Added', key: 'addedAt', descByDefault: true),
-  (label: 'Duration', key: 'media.duration', descByDefault: true),
+  (label: 'Title', key: ItemSort.title, descByDefault: false),
+  (label: 'Author', key: ItemSort.author, descByDefault: false),
+  (label: 'Recently Added', key: ItemSort.addedAt, descByDefault: true),
+  (label: 'Duration', key: ItemSort.duration, descByDefault: true),
 ];
 
-/// Listening-status filters mapped to ABS `progress.*` filter values.
-const _statusOptions = <({String label, String? value})>[
+/// Listening-status filters.
+const _statusOptions = <({String label, ListeningStatus? value})>[
   (label: 'All', value: null),
-  (label: 'In Progress', value: 'in-progress'),
-  (label: 'Finished', value: 'finished'),
-  (label: 'Not Started', value: 'not-started'),
+  (label: 'In Progress', value: ListeningStatus.inProgress),
+  (label: 'Finished', value: ListeningStatus.finished),
+  (label: 'Not Started', value: ListeningStatus.notStarted),
 ];
 
 /// Orders a series' books by their sequence number ("1", "2.5", …), books
@@ -62,6 +62,7 @@ class LibraryBrowseScreen extends ConsumerStatefulWidget {
       this.authorId,
       this.authorName,
       this.narrator,
+      this.narratorId,
       this.seriesId,
       this.seriesName});
 
@@ -73,8 +74,10 @@ class LibraryBrowseScreen extends ConsumerStatefulWidget {
   final String? authorId;
   final String? authorName;
 
-  /// Optional narrator filter (ABS keys narrator filters on the name).
+  /// Optional narrator filter. ABS keys narrator filters on the name;
+  /// AuraWeb on [narratorId] (the name then only titles the screen).
   final String? narrator;
+  final String? narratorId;
 
   /// Optional series filter. Keyed on the series id; [seriesName] is only
   /// for the title bar.
@@ -88,12 +91,19 @@ class LibraryBrowseScreen extends ConsumerStatefulWidget {
 class _LibraryBrowseScreenState extends ConsumerState<LibraryBrowseScreen> {
   final _items = <LibraryItem>[];
   final _scroll = ScrollController();
-  int _page = 0;
-  int _total = -1; // unknown until first load
+
+  /// Where the next page starts (null = the first page).
+  String? _cursor;
+
+  /// Set once the server reports there are no more pages.
+  bool _exhausted = false;
+
+  /// Bumped on every reload so a response for an older listing is dropped.
+  int _generation = 0;
   bool _loading = false;
 
   // Sort state (applies to every view).
-  String _sort = 'media.metadata.title';
+  ItemSort _sort = ItemSort.title;
   bool _desc = false;
 
   /// True once the user picks a sort in the sheet — until then, series views
@@ -104,13 +114,14 @@ class _LibraryBrowseScreenState extends ConsumerState<LibraryBrowseScreen> {
   // no preset filter is supplied. ABS accepts a single filter expression, so
   // genre and status are mutually exclusive: picking one clears the other.
   String? _genreFilter;
-  String? _statusFilter;
+  ListeningStatus? _statusFilter;
 
   /// True when the screen was opened with a fixed filter (chip / author line).
   bool get _isPreset =>
       widget.genre != null ||
       widget.authorId != null ||
       widget.narrator != null ||
+      widget.narratorId != null ||
       widget.seriesId != null;
 
   @override
@@ -129,59 +140,57 @@ class _LibraryBrowseScreenState extends ConsumerState<LibraryBrowseScreen> {
     super.dispose();
   }
 
-  /// ABS filters use base64url-encoded values: authors/series are keyed by id,
-  /// genres/narrators by name, and status by an ABS `progress` keyword.
-  String? _buildFilter() {
-    String enc(String kind, String v) => '$kind.${base64Url.encode(utf8.encode(v))}';
-    if (widget.authorId != null) return enc('authors', widget.authorId!);
-    if (widget.seriesId != null) return enc('series', widget.seriesId!);
-    if (widget.narrator != null) return enc('narrators', widget.narrator!);
-    if (widget.genre != null) return enc('genres', widget.genre!);
-    if (_genreFilter != null) return enc('genres', _genreFilter!);
-    if (_statusFilter != null) return enc('progress', _statusFilter!);
-    return null;
-  }
+  /// What to list. The backend turns this into its own filter/sort syntax
+  /// (ABS: one base64url filter expression; AuraWeb: query parameters).
+  /// Preset filters win over the sheet's, which are never set alongside them.
+  ItemQuery _buildQuery() => ItemQuery(
+        sort: _sort,
+        desc: _desc,
+        authorId: widget.authorId,
+        seriesId: widget.seriesId,
+        narrator: widget.narrator,
+        narratorId: widget.narratorId,
+        genre: widget.genre ?? _genreFilter,
+        status: _statusFilter,
+      );
 
   /// Drops the loaded pages and reloads from the top — used whenever the sort
   /// or filter changes.
   void _reload() {
     setState(() {
       _items.clear();
-      _page = 0;
-      _total = -1;
+      _cursor = null;
+      _exhausted = false;
+      _generation++;
+      // Let the reload start even while an older page is still in flight;
+      // that response is discarded by the generation check.
+      _loading = false;
     });
     _loadMore();
   }
 
   Future<void> _loadMore() async {
-    if (_loading || (_total >= 0 && _items.length >= _total)) return;
+    if (_loading || _exhausted) return;
     final api = ref.read(absApiProvider);
     final library = ref.read(activeLibraryProvider);
     if (api == null || library == null) return;
     setState(() => _loading = true);
-    final requestedPage = _page;
+    final generation = _generation;
     try {
-      final (items, total) = await api.getLibraryItems(
-        library.id,
-        page: requestedPage,
-        limit: 48,
-        sort: _sort,
-        desc: _desc,
-        filter: _buildFilter(),
-      );
+      final page = await api.listItems(library.id, _buildQuery(), cursor: _cursor, limit: 48);
       // A reload may have reset paging while this request was in flight; drop
       // a stale response rather than appending it to the fresh list.
-      if (!mounted || requestedPage != _page) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
-        _items.addAll(items);
+        _items.addAll(page.items);
         if (widget.seriesId != null && !_userSorted) {
           sortBySeriesSequence(_items);
         }
-        _total = total;
-        _page += 1;
+        _cursor = page.nextCursor;
+        _exhausted = page.nextCursor == null;
       });
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _generation) setState(() => _loading = false);
     }
   }
 
