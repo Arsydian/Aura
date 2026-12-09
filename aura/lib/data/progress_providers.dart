@@ -40,6 +40,28 @@ class ProgressController extends AsyncNotifier<Map<String, MediaProgress>> {
     if (existing != null && existing.lastUpdate > progress.lastUpdate) return;
     state = AsyncData({...current, key: progress});
   }
+
+  /// Merges a fresh server snapshot into the map, row by row, newest side
+  /// winning — so a position this device hasn't reported yet is kept. Unlike
+  /// invalidating, it leaves live updates connected. For catching up after
+  /// time in the background, when pushes may have been missed.
+  Future<void> refreshFromServer() async {
+    final api = ref.read(absApiProvider);
+    if (api == null || state.value == null) return;
+    final List<MediaProgress> fresh;
+    try {
+      fresh = await api.getAllProgress();
+    } catch (_) {
+      return; // unreachable: keep what we have
+    }
+    final merged = {...?state.value};
+    for (final p in fresh) {
+      final key = progressKey(p.libraryItemId, p.episodeId);
+      final existing = merged[key];
+      if (existing == null || existing.lastUpdate <= p.lastUpdate) merged[key] = p;
+    }
+    state = AsyncData(merged);
+  }
 }
 
 final progressProvider =

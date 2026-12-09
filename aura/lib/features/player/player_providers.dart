@@ -34,6 +34,7 @@ import '../../data/providers.dart';
 import '../../player/aura_audio_handler.dart';
 import '../../player/sleep_timer.dart';
 import '../downloads/download_providers.dart';
+import '../library/library_providers.dart';
 import '../../player/smart_resume.dart';
 
 /// Overridden in main() after AudioService.init().
@@ -107,6 +108,10 @@ class PlayerController extends Notifier<NowPlaying?> {
   bool _completedHandled = false;
   bool _recovering = false;
   bool _flushing = false;
+
+  /// Whether the home shelves were refetched since this item started playing
+  /// (see [_refreshHomeShelves]).
+  bool _shelvesRefreshed = false;
   DateTime? _lastRecovery;
   StreamSubscription<PlaybackState>? _stateSub;
 
@@ -181,6 +186,7 @@ class PlayerController extends Notifier<NowPlaying?> {
       headers: api.streamHeaders,
     );
 
+    _shelvesRefreshed = false;
     state = NowPlaying(
       session: session,
       title: session.displayTitle,
@@ -250,6 +256,7 @@ class PlayerController extends Notifier<NowPlaying?> {
       speed: ref.read(settingsProvider).playbackSpeed,
     );
 
+    _shelvesRefreshed = false;
     state = NowPlaying(
       session: session,
       title: book.title,
@@ -304,6 +311,7 @@ class PlayerController extends Notifier<NowPlaying?> {
     }
     try {
       await _send(api, entry);
+      _refreshHomeShelves(force: isFinished);
       // Back online: anything parked earlier goes now.
       await flushPendingProgress();
     } catch (error) {
@@ -550,10 +558,23 @@ class PlayerController extends Notifier<NowPlaying?> {
         duration: current.duration.inMilliseconds / 1000.0,
       );
       _mirrorProgressLocally(current, position);
+      _refreshHomeShelves();
     } catch (_) {
       // Network blips are fine — the next periodic sync retries. ABS also
       // re-syncs on close.
     }
+  }
+
+  /// Refetches the server-built home shelves, once per playback (or on
+  /// [force], for a finish): right after the server first confirms this
+  /// item's progress, which is when ABS adds a newly started book to its
+  /// Continue Listening shelf. Otherwise the shelves are only fetched when the
+  /// home screen first loads — and with the audio service keeping the process
+  /// alive, that can be days ago.
+  void _refreshHomeShelves({bool force = false}) {
+    if (_shelvesRefreshed && !force) return;
+    _shelvesRefreshed = true;
+    ref.invalidate(personalizedShelvesProvider);
   }
 
   /// Updates the in-memory progress map without waiting for the server's echo.
@@ -638,6 +659,8 @@ class PlayerController extends Notifier<NowPlaying?> {
           );
         } catch (_) {/* best effort */}
         await _syncNow();
+        _mirrorProgressLocally(current, _handler.globalPosition, isFinished: true);
+        _refreshHomeShelves(force: true);
       }
       return;
     }

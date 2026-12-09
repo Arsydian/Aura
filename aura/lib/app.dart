@@ -13,9 +13,12 @@ import 'package:go_router/go_router.dart';
 import 'core/theme/aura_colors.dart';
 import 'core/theme/aura_theme.dart';
 import 'core/widgets/aura_background.dart';
+import 'api/aura_backend.dart';
+import 'data/progress_providers.dart';
 import 'data/providers.dart';
 import 'features/item_detail/item_detail_screen.dart';
 import 'features/library/library_browse_screen.dart';
+import 'features/library/library_providers.dart';
 import 'features/downloads/downloads_screen.dart';
 import 'features/onboarding/login_screen.dart';
 import 'features/player/now_playing_screen.dart';
@@ -82,6 +85,12 @@ final routerProvider = Provider<GoRouter>((ref) {
 /// Also tells the active backend when the app comes and goes from the
 /// foreground: AuraWeb polls for progress changes only while visible, and
 /// catches up the moment the app is resumed. (ABS's socket ignores this.)
+///
+/// On resume the home shelves are refetched too, and on ABS the progress map
+/// is caught up: the audio service can keep Aura's process alive for days,
+/// and anything listened elsewhere in the meantime — or pushed over a socket
+/// that dropped while in the background — would otherwise never show up in
+/// Continue Listening.
 class AuraApp extends ConsumerStatefulWidget {
   const AuraApp({super.key});
 
@@ -96,9 +105,19 @@ class _AuraAppState extends ConsumerState<AuraApp> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.read(absApiProvider)?.setForeground(true),
+      onResume: _catchUp,
       onHide: () => ref.read(absApiProvider)?.setForeground(false),
     );
+  }
+
+  void _catchUp() {
+    final api = ref.read(absApiProvider);
+    if (api == null) return;
+    api.setForeground(true); // AuraWeb: catches up its own progress
+    ref.invalidate(personalizedShelvesProvider);
+    if (api.kind == BackendKind.abs) {
+      ref.read(progressProvider.notifier).refreshFromServer();
+    }
   }
 
   @override
