@@ -72,6 +72,10 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
   List<AudioTrack> _tracks = const [];
   List<Chapter> _chapters = const [];
   List<Uri> _trackUrls = const [];
+
+  /// Headers sent with every track request (AuraWeb's auth headers); null
+  /// when the URLs carry their own credentials (ABS) or are local files.
+  Map<String, String>? _trackHeaders;
   Duration _totalDuration = Duration.zero;
 
   /// Last position observed while the player was alive — the revival point
@@ -114,6 +118,13 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
   /// server has expired (ABS track URLs are session-scoped, so re-preparing
   /// the old URLs after a long pause just streams from a dead endpoint).
   Future<void> Function(Duration position)? sessionRecovery;
+
+  /// When set, a stream error during playback triggers [sessionRecovery]
+  /// right away instead of waiting for the next play(). Used for header-auth
+  /// streams (AuraWeb): their token is fixed when the source is built, so
+  /// after it expires the next request (new file, unbuffered seek) fails with
+  /// 401 — and recovery rebuilds the sources with a fresh token.
+  bool recoverOnStreamError = false;
 
   /// Car / MediaBrowser hooks, wired in main() so they exist even on a
   /// headless start (Android Auto binding the service with no UI running).
@@ -186,6 +197,9 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
 
   void _onPlayerError(Object error, StackTrace stackTrace) {
     AuraLog.warn('aura-audio', 'player error, marking dead: $error');
+    // just_audio keeps its `playing` intent through an error, so this is
+    // whether the listener was listening when the stream died.
+    final wasPlaying = _player.playing;
     _playerDead = true;
     // Reset just_audio's `playing` intent flag — it stays true after an error,
     // which made togglePlayPause route the next tap to pause() (a no-op).
@@ -202,6 +216,11 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
       ],
       updatePosition: _lastLivePosition,
     ));
+    final recover = sessionRecovery;
+    if (recoverOnStreamError && wasPlaying && recover != null) {
+      AuraLog.warn('aura-audio', 'stream failed mid-play — rebuilding sources');
+      unawaited(recover(_lastLivePosition));
+    }
   }
 
   /// Re-prepares a dead/idle player with the last loaded tracks at the last
@@ -210,7 +229,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
     _playerDead = false;
     final (index, position) = locateTrack(_tracks, _lastLivePosition);
     await _player.setAudioSources(
-      [for (final url in _trackUrls) AudioSource.uri(url)],
+      [for (final url in _trackUrls) AudioSource.uri(url, headers: _trackHeaders)],
       initialIndex: index,
       initialPosition: position,
     );
@@ -223,7 +242,8 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
   // ── Loading ───────────────────────────────────────────────────────────────
 
   /// Loads a playback session's tracks as a gapless playlist, positioned at
-  /// [startAt] on the global timeline.
+  /// [startAt] on the global timeline. [headers] go with every track request
+  /// (just_audio serves header-carrying sources through its local proxy).
   Future<void> loadSession({
     required List<Uri> trackUrls,
     required List<AudioTrack> tracks,
@@ -231,10 +251,12 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
     required MediaItem item,
     required Duration startAt,
     required double speed,
+    Map<String, String>? headers,
   }) async {
     _tracks = tracks;
     _chapters = chapters;
     _trackUrls = trackUrls;
+    _trackHeaders = headers;
     _totalDuration = Duration(milliseconds: (tracks.fold<double>(0, (sum, t) => sum + t.duration) * 1000).round());
     _playerDead = false;
     _lastLivePosition = startAt;
@@ -243,7 +265,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
 
     final (index, position) = locateTrack(_tracks, startAt);
     await _player.setAudioSources(
-      [for (final url in trackUrls) AudioSource.uri(url)],
+      [for (final url in trackUrls) AudioSource.uri(url, headers: headers)],
       initialIndex: index,
       initialPosition: position,
     );

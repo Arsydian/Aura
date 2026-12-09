@@ -13,6 +13,9 @@
     <!-- The media notification (lock-screen controls) needs notification
          permission on Android 13+. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Scanning AuraWeb's pairing QR code (asked for only when scanning). -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
 
     <application
         android:label="Aura"

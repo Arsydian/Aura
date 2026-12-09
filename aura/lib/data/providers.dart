@@ -3,20 +3,24 @@
 // The dependency chain:
 //   SharedPreferences (overridden at startup)
 //     → ServerRepository / SettingsRepository
-//       → AuthController (owns the AbsApi for the active server)
-//         → AbsSocket (live progress events)
+//       → AuthController (owns the AuraBackend for the active server:
+//         AbsApi for Audiobookshelf, AuraWebApi for AuraWeb)
+//         → backend.progressUpdates (live progress: ABS socket / AuraWeb poll)
 //
 // Switching servers = ServerRepository.activeServerId changes → the
 // AuthController rebuilds with the new server's tokens → everything watching
 // the API refreshes automatically.
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/abs_client.dart';
-import '../api/abs_socket.dart';
+import '../api/aura_backend.dart';
+import '../api/aura_web_api.dart';
 import '../api/models/user.dart';
+import '../core/platform/device_platform.dart';
 import '../core/utils/aura_log.dart';
 import 'offline_progress_queue.dart';
 import 'server_repository.dart';
@@ -85,7 +89,10 @@ final settingsProvider = NotifierProvider<SettingsController, AppSettings>(Setti
 class AuraSession {
   const AuraSession({required this.server, required this.api, this.user});
   final ServerConfig server;
-  final AbsApi api;
+  final AuraBackend api;
+
+  /// The ABS user, right after an ABS username/password login (null after a
+  /// restore, and always for AuraWeb).
   final AbsUser? user;
 }
 
@@ -103,8 +110,8 @@ class SessionExpiredController extends Notifier<bool> {
 final sessionExpiredProvider =
     NotifierProvider<SessionExpiredController, bool>(SessionExpiredController.new);
 
-/// Owns login/logout/server-switching and builds the AbsApi for the active
-/// server from stored tokens on startup.
+/// Owns login/pairing/logout/server-switching and builds the backend client
+/// for the active server from stored credentials on startup.
 class AuthController extends AsyncNotifier<AuraSession?> {
   @override
   Future<AuraSession?> build() async {
@@ -113,6 +120,12 @@ class AuthController extends AsyncNotifier<AuraSession?> {
     if (server == null) return null;
     final tokens = await repo.getTokens(server.id);
     if (tokens == null) return null;
+    if (server.kind == BackendKind.auraweb) {
+      final credentials = await repo.getAccessCredentials(server.id);
+      // Tokens without the service token can't get past Cloudflare Access.
+      if (credentials == null) return null;
+      return AuraSession(server: server, api: _auraWebApi(server, credentials, tokens));
+    }
     final api = AbsApi(
       baseUrl: server.url,
       accessToken: tokens.accessToken,
@@ -121,6 +134,24 @@ class AuthController extends AsyncNotifier<AuraSession?> {
       onAuthExpired: () => handleAuthExpired(server.id),
     );
     return AuraSession(server: server, api: api);
+  }
+
+  /// An AuraWeb client bound to a saved server: rotated tokens are persisted
+  /// (with their expiry) before any request retries, and a rejected device
+  /// signs out exactly like a dead ABS refresh token.
+  AuraWebApi _auraWebApi(ServerConfig server, AccessCredentials credentials, ServerTokens tokens) {
+    final repo = ref.read(serverRepositoryProvider);
+    return AuraWebApi(
+      baseUrl: server.url,
+      clientId: credentials.clientId,
+      clientSecret: credentials.clientSecret,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      accessExpiresAt: tokens.expiresAt,
+      onTokensRefreshed: (t) =>
+          repo.saveTokens(server.id, t.accessToken, t.refreshToken, expiresAt: t.expiresAt),
+      onAuthExpired: () => handleAuthExpired(server.id),
+    );
   }
 
   /// Normalizes user-typed URLs: adds https:// when missing, strips a
@@ -185,8 +216,59 @@ class AuthController extends AsyncNotifier<AuraSession?> {
     });
   }
 
-  /// Called by [AbsApi] when the server rejects our stored refresh token
-  /// (401/403 from /auth/refresh) — the session is unrecoverable.
+  /// Pairs with an AuraWeb server from a setup string (scanned QR code or
+  /// pasted text: "aura1:…") and makes it the active server.
+  ///
+  /// Throws [FormatException] for a malformed setup string before touching
+  /// any state; server errors surface through [state] like [login]'s.
+  Future<void> pairAuraWeb(String setupString) async {
+    final setup = AuraWebSetup.parse(setupString);
+    final repo = ref.read(serverRepositoryProvider);
+    ref.read(sessionExpiredProvider.notifier).clear();
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() async {
+      final credentials =
+          AccessCredentials(clientId: setup.clientId, clientSecret: setup.clientSecret);
+      final pairing = AuraWebApi(
+          baseUrl: setup.url, clientId: setup.clientId, clientSecret: setup.clientSecret);
+      final result = await pairing.pair(setup.code, deviceName: await DevicePlatform.deviceName());
+      // Same identity scheme as ABS: authority + user, so re-pairing the same
+      // account replaces its entry and a second account gets its own.
+      final id = serverIdFor(setup.url, result.user.id);
+      final config = ServerConfig(
+        id: id,
+        name: displayNameFor(setup.url),
+        url: setup.url,
+        username: result.user.displayName,
+        kind: BackendKind.auraweb,
+      );
+      final tokens = ServerTokens(
+        accessToken: result.tokens.accessToken,
+        refreshToken: result.tokens.refreshToken,
+        expiresAt: result.tokens.expiresAt,
+      );
+      await repo.saveAccessCredentials(id, credentials);
+      await repo.saveTokens(id, tokens.accessToken, tokens.refreshToken,
+          expiresAt: tokens.expiresAt);
+      await repo.upsertServer(config);
+      final api = _auraWebApi(config, credentials, tokens);
+      // Stats days should end at the listener's midnight. Best effort: a
+      // failure here must not undo a successful pairing.
+      unawaited(() async {
+        try {
+          final zone = await DevicePlatform.timeZone();
+          if (zone != null) await api.updateTimezone(zone);
+        } catch (e) {
+          AuraLog.warn('aura-auth', 'could not set the AuraWeb time zone: $e');
+        }
+      }());
+      return AuraSession(server: config, api: api);
+    });
+  }
+
+  /// Called by the backend client when the server rejects our stored refresh
+  /// token (ABS: 401/403 from /auth/refresh; AuraWeb: the device was signed
+  /// out, or its service token was refused) — the session is unrecoverable.
   ///
   /// Drops the dead tokens (keeping the server in the registry, so signing
   /// back in only costs a password) and clears the session, which the router
@@ -227,17 +309,6 @@ class AuthController extends AsyncNotifier<AuraSession?> {
 
 final authProvider = AsyncNotifierProvider<AuthController, AuraSession?>(AuthController.new);
 
-/// Convenience: the API of the signed-in session, or null when logged out.
-final absApiProvider = Provider<AbsApi?>((ref) => ref.watch(authProvider).value?.api);
-
-/// Live Socket.IO connection for the signed-in session.
-final absSocketProvider = Provider<AbsSocket?>((ref) {
-  final session = ref.watch(authProvider).value;
-  if (session == null) return null;
-  final socket = AbsSocket(baseUrl: session.server.url);
-  // Pass a live reader: AbsApi rotates its access token in place on refresh,
-  // so every reconnect authenticates with the current one.
-  socket.connect(() => session.api.accessToken);
-  ref.onDispose(socket.dispose);
-  return socket;
-});
+/// Convenience: the backend of the signed-in session (ABS or AuraWeb), or
+/// null when logged out. (The name predates AuraWeb support.)
+final absApiProvider = Provider<AuraBackend?>((ref) => ref.watch(authProvider).value?.api);

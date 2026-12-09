@@ -18,6 +18,7 @@ class AudioTrack {
     required this.contentUrl,
     this.mimeType = '',
     this.title = '',
+    this.filename = '',
   });
 
   factory AudioTrack.fromJson(Map<String, dynamic> json) => AudioTrack(
@@ -42,6 +43,10 @@ class AudioTrack {
   final String contentUrl;
   final String mimeType;
   final String title;
+
+  /// Original file name, when the server reports it (AuraWeb). The
+  /// downloader takes the saved file's extension from it.
+  final String filename;
 }
 
 /// An active playback session returned by the /play endpoints.

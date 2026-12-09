@@ -179,10 +179,14 @@ Future<void> _playAndShow(BuildContext context, WidgetRef ref, String itemId,
 /// halo *around* itself while playback is being prepared on the server — which
 /// can take several seconds before the player screen opens.
 class _PlayButton extends ConsumerStatefulWidget {
-  const _PlayButton({required this.itemId, required this.started});
+  const _PlayButton({required this.itemId, required this.started, this.playable = true});
 
   final String itemId;
   final bool started;
+
+  /// False for titles the server can't stream (AuraWeb "unsupported", e.g.
+  /// encrypted .aaxc): the button stays visible but disabled.
+  final bool playable;
 
   @override
   ConsumerState<_PlayButton> createState() => _PlayButtonState();
@@ -231,6 +235,13 @@ class _PlayButtonState extends ConsumerState<_PlayButton>
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.playable) {
+      return const GlowButton(
+        label: 'Can’t play this format',
+        icon: Icons.block_rounded,
+        expand: true,
+      );
+    }
     final button = GlowButton(
       label: _loading ? 'Starting…' : (widget.started ? 'Resume' : 'Play'),
       icon: Icons.play_arrow_rounded,
@@ -342,9 +353,12 @@ List<Widget> _infoChildren(
     const SizedBox(height: AuraSpacing.lg),
     if (!item.isPodcast)
       Row(children: [
-        Expanded(child: _PlayButton(itemId: item.id, started: started)),
-        const SizedBox(width: AuraSpacing.md),
-        DownloadButton(itemId: item.id),
+        Expanded(
+            child: _PlayButton(itemId: item.id, started: started, playable: item.playable)),
+        if (item.playable) ...[
+          const SizedBox(width: AuraSpacing.md),
+          DownloadButton(itemId: item.id),
+        ],
       ]),
     if (meta.genres.isNotEmpty) ...[
       const SizedBox(height: AuraSpacing.lg),
@@ -389,8 +403,9 @@ List<Widget> _infoChildren(
               title: Text(chapter.title, style: AuraTypography.bodyMd),
               trailing: Text(formatClock(chapter.startDuration),
                   style: AuraTypography.labelSmDim),
-              onTap: () =>
-                  _playAndShow(context, ref, item.id, startAt: chapter.startDuration),
+              onTap: item.playable
+                  ? () => _playAndShow(context, ref, item.id, startAt: chapter.startDuration)
+                  : null,
             ),
         ]),
       ),
@@ -406,6 +421,28 @@ List<Widget> _infoChildren(
             Consumer(builder: (context, ref, _) {
               final epProgress = ref.watch(itemProgressProvider((item.id, ep.id)));
               final fraction = epProgress?.progress ?? 0;
+              // Feed episodes the server hasn't downloaded yet (AuraWeb) are
+              // listed for context but dimmed and not playable.
+              if (!ep.audioAvailable) {
+                return Opacity(
+                  opacity: 0.45,
+                  child: ListTile(
+                    title: Text(ep.title,
+                        style: AuraTypography.bodyMd,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis),
+                    subtitle: Text(
+                      [
+                        if (_episodeDate(ep).isNotEmpty) _episodeDate(ep),
+                        _episodeStatusLabel(ep.status),
+                      ].join(' • '),
+                      style: AuraTypography.labelSmDim,
+                    ),
+                    trailing: const Icon(Icons.cloud_off_rounded,
+                        color: AuraColors.onSurfaceVariant),
+                  ),
+                );
+              }
               return ListTile(
                 title: Text(ep.title,
                     style: AuraTypography.bodyMd, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -430,6 +467,14 @@ List<Widget> _infoChildren(
     ],
   ];
 }
+
+/// Human label for an unavailable episode's server-side download state.
+String _episodeStatusLabel(String? status) => switch (status) {
+      'queued' => 'Queued on server',
+      'downloading' => 'Downloading on server',
+      'failed' => 'Server download failed',
+      _ => 'Not on server yet',
+    };
 
 /// Newest episodes first (matching every podcast app convention).
 List<PodcastEpisode> _sortedEpisodes(LibraryItem item) {

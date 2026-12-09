@@ -77,7 +77,7 @@ class CarBrowse {
 
   /// One book as a car-ready MediaItem, with listened-percent as the subtitle
   /// so the driver can tell entries apart at a glance.
-  MediaItem? _toMediaItem(LibraryItem item, String? coverUrl, double progress) {
+  MediaItem? _toMediaItem(LibraryItem item, Uri? artUri, double progress) {
     if (item.id.isEmpty) return null;
     final percent = (progress * 100).round();
     return MediaItem(
@@ -85,7 +85,7 @@ class CarBrowse {
       title: item.metadata.title,
       artist: item.metadata.authorName,
       album: percent > 0 && percent < 100 ? '$percent% listened' : null,
-      artUri: coverUrl == null ? null : Uri.parse(coverUrl),
+      artUri: artUri,
       playable: true,
     );
   }
@@ -119,7 +119,10 @@ class CarBrowse {
       final fraction = progressMap[progressKey(item.id)]?.progress ?? 0;
       // Finished books don't belong in "Continue Listening".
       if (inProgress && fraction >= 0.99) continue;
-      final media = _toMediaItem(item, api.coverUrlForCar(item.id), fraction);
+      // Car hosts fetch artwork themselves, without our headers: ABS hands
+      // them a ?token= URL, AuraWeb a locally cached file.
+      final media =
+          _toMediaItem(item, await api.artworkUri(item.id, forCar: true), fraction);
       if (media != null) out.add(media);
     }
     AuraLog.debug('aura-car',

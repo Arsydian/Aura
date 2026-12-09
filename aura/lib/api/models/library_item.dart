@@ -42,6 +42,8 @@ class PodcastEpisode {
     this.episode,
     this.publishedAt,
     this.duration = 0,
+    this.audioAvailable = true,
+    this.status,
   });
 
   factory PodcastEpisode.fromJson(Map<String, dynamic> json) => PodcastEpisode(
@@ -72,6 +74,15 @@ class PodcastEpisode {
 
   /// Seconds.
   final double duration;
+
+  /// False when the server lists the episode (from the show's feed) but has
+  /// no audio for it yet — AuraWeb only. Such episodes are shown dimmed and
+  /// can't be played. Always true on ABS, which lists only downloaded ones.
+  final bool audioAvailable;
+
+  /// Server-side download state of an unavailable episode ("available",
+  /// "queued", "downloading", "failed"); null when not reported.
+  final String? status;
 }
 
 /// Grouped library-search results: title-matched items plus the author and
@@ -81,12 +92,17 @@ class SearchResults {
     this.items = const [],
     this.authors = const [],
     this.narrators = const [],
+    this.narratorRefs = const [],
     this.series = const [],
   });
 
   final List<LibraryItem> items;
   final List<AuthorRef> authors;
   final List<String> narrators;
+
+  /// Narrators with ids, when the server has them (AuraWeb filters narrators
+  /// by id). Empty on ABS, which keys narrators by name — use [narrators].
+  final List<AuthorRef> narratorRefs;
   final List<SeriesRef> series;
 
   bool get isEmpty =>
@@ -122,6 +138,7 @@ class MediaMetadata {
     this.authorName = '',
     this.authors = const [],
     this.narratorName = '',
+    this.narrators = const [],
     this.seriesName = '',
     this.series = const [],
     this.genres = const [],
@@ -198,6 +215,9 @@ class MediaMetadata {
   /// minified items and podcasts; fall back to [authorName] for display.
   final List<AuthorRef> authors;
   final String narratorName;
+
+  /// Structured narrators with ids (AuraWeb only; ABS narrators have no ids).
+  final List<AuthorRef> narrators;
   final String seriesName;
 
   /// Structured series with ids (expanded payloads); links to series browse.
@@ -253,6 +273,7 @@ class LibraryItem {
     required this.mediaType,
     required this.media,
     this.addedAt = 0,
+    this.playable = true,
   });
 
   factory LibraryItem.fromJson(Map<String, dynamic> json) => LibraryItem(
@@ -272,6 +293,10 @@ class LibraryItem {
 
   /// Unix millis when added to the library.
   final int addedAt;
+
+  /// False when the server can't stream this item's files (AuraWeb reports
+  /// encrypted .aaxc books as "unsupported"): shown, but Play is disabled.
+  final bool playable;
 
   bool get isPodcast => mediaType == 'podcast';
   MediaMetadata get metadata => media.metadata;

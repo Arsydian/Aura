@@ -171,7 +171,9 @@ class DownloadRepository {
     if (!_root.existsSync()) return const [];
     final books = <DownloadedBook>[];
     for (final entry in _root.listSync().whereType<Directory>()) {
-      final book = read(entry.path.split('/').last);
+      // listSync joins with the platform separator — `\` on Windows — so
+      // take the folder name after either separator.
+      final book = read(entry.path.split(RegExp(r'[/\\]')).last);
       if (book != null) books.add(book);
     }
     books.sort((a, b) => b.downloadedAt.compareTo(a.downloadedAt));
