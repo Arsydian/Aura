@@ -95,19 +95,27 @@ class GlowButton extends StatelessWidget {
 
 /// Secondary "ghost" pill button: transparent with a silver stroke.
 class GhostButton extends StatelessWidget {
-  const GhostButton({super.key, required this.label, this.onPressed, this.icon});
+  const GhostButton({
+    super.key,
+    required this.label,
+    this.onPressed,
+    this.icon,
+    this.loading = false,
+  });
 
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
+    final enabled = onPressed != null && !loading;
     return Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
-        onTap: onPressed,
+        onTap: enabled ? onPressed : null,
         borderRadius: BorderRadius.circular(999),
         splashColor: AuraColors.silverText.withValues(alpha: 0.1),
         child: Container(
@@ -121,7 +129,15 @@ class GhostButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[
+              if (loading) ...[
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: AuraColors.geminiCyan),
+                ),
+                const SizedBox(width: 8),
+              ] else if (icon != null) ...[
                 Icon(icon, size: 18, color: AuraColors.silverText),
                 const SizedBox(width: 8),
               ],

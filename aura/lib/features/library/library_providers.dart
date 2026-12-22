@@ -62,3 +62,16 @@ final searchProvider =
   if (api == null || query.trim().length < 2) return const SearchResults();
   return api.search(libraryId, query.trim());
 });
+
+/// Whether the signed-in user may trigger a manual RSS feed check on
+/// podcasts (AuraWeb: `podcast.subscribe`; ABS: admin/root). Auto-disposed
+/// so server-side role changes take effect on the next visit.
+final canCheckPodcastFeedProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final api = ref.watch(absApiProvider);
+  if (api == null) return false;
+  try {
+    return await api.canCheckPodcastFeed();
+  } catch (_) {
+    return false;
+  }
+});

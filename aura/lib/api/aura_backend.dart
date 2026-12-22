@@ -88,6 +88,25 @@ class ItemPage {
   final String? nextCursor;
 }
 
+/// Result of manually checking a podcast's RSS feed for new episodes.
+class PodcastCheckResult {
+  const PodcastCheckResult({
+    required this.newEpisodes,
+    this.queuedDownloads = 0,
+  });
+
+  final int newEpisodes;
+  final int queuedDownloads;
+
+  /// Human-readable summary matching AuraWeb:
+  /// "No new episodes", "1 new episode", "3 new episodes, downloading 2".
+  String get summary {
+    if (newEpisodes == 0) return 'No new episodes';
+    final found = '$newEpisodes new episode${newEpisodes == 1 ? '' : 's'}';
+    return queuedDownloads > 0 ? '$found, downloading $queuedDownloads' : found;
+  }
+}
+
 /// A server Aura can browse, stream from and report progress to.
 abstract interface class AuraBackend {
   /// Which protocol this client speaks.
@@ -129,6 +148,12 @@ abstract interface class AuraBackend {
   Future<LibraryItem> getItem(String itemId);
 
   Future<SearchResults> search(String libraryId, String query, {int limit = 12});
+
+  /// True when the signed-in account may trigger a manual RSS feed check.
+  Future<bool> canCheckPodcastFeed();
+
+  /// Asks the server to check a podcast's RSS feed for new episodes now.
+  Future<PodcastCheckResult> checkPodcastFeed(String itemId);
 
   // ── Covers & artwork ──────────────────────────────────────────────────────
 

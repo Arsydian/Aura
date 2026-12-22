@@ -236,4 +236,39 @@ void main() {
       expect(api.trackUrl(track), 'http://abs.test/file?x=1&token=tok');
     });
   });
+
+  group('podcast feed checks', () {
+    test('canCheckPodcastFeed allows only admin and root users', () async {
+      for (final (type, allowed) in [
+        ('admin', true),
+        ('root', true),
+        ('user', false),
+        ('guest', false),
+      ]) {
+        final api = buildApi(access: 'tok');
+        adapter.on('GET', '/api/me', 200, {'id': 'u1', 'username': 'u', 'type': type});
+        expect(await api.canCheckPodcastFeed(), allowed, reason: 'type=$type');
+      }
+    });
+
+    test('checkPodcastFeed calls GET /api/podcasts/:id/checknew and maps episodes', () async {
+      final api = buildApi(access: 'tok');
+      adapter.on('GET', '/api/podcasts/pod1/checknew', 200, {'episodes': []});
+      final empty = await api.checkPodcastFeed('pod1');
+      expect(empty.newEpisodes, 0);
+      expect(empty.queuedDownloads, 0);
+      expect(empty.summary, 'No new episodes');
+
+      adapter.on('GET', '/api/podcasts/pod1/checknew', 200, {
+        'episodes': [
+          {'title': 'Ep 1'},
+          {'title': 'Ep 2'},
+        ],
+      });
+      final found = await api.checkPodcastFeed('pod1');
+      expect(found.newEpisodes, 2);
+      expect(found.queuedDownloads, 2);
+      expect(found.summary, '2 new episodes, downloading 2');
+    });
+  });
 }

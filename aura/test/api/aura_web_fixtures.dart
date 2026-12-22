@@ -126,7 +126,12 @@ Map<String, dynamic> _episode(String id, {required String? audioUrl, required St
       'progress': progress,
     };
 
-Map<String, dynamic> podcastDetail() => {
+Map<String, dynamic> podcastDetail({
+  bool withFeed = true,
+  int? lastCheckedAt = 1796440000000,
+  String? lastError,
+}) =>
+    {
       'id': 'pod1',
       'libraryId': 'podcasts',
       'mediaType': 'podcast',
@@ -147,6 +152,15 @@ Map<String, dynamic> podcastDetail() => {
       'tracks': [],
       'chapters': [],
       'listenedSeconds': 0,
+      'feed': withFeed
+          ? {
+              'feedUrl': 'https://feeds.example.com/show.xml',
+              'autoDownload': true,
+              'keepLatest': 5,
+              'lastCheckedAt': lastCheckedAt,
+              'lastError': lastError,
+            }
+          : null,
       'episodes': [
         _episode('e1',
             audioUrl: '/api/v1/episodes/e1/audio',

@@ -19,10 +19,12 @@ class CoverImage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final api = ref.watch(absApiProvider);
     if (api == null) return _placeholder();
+    final url = api.coverUrl(itemId);
+    if (url.isEmpty) return _placeholder();
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: CachedNetworkImage(
-        imageUrl: api.coverUrl(itemId),
+        imageUrl: url,
         httpHeaders: api.coverHeaders,
         fit: fit,
         fadeInDuration: const Duration(milliseconds: 250),
