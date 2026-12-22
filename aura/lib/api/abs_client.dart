@@ -394,6 +394,25 @@ class AbsApi implements AuraBackend {
         items: items, authors: authors, narrators: narrators, series: series);
   }
 
+  @override
+  Future<bool> canCheckPodcastFeed() async {
+    final me = await getMe();
+    return me.type == 'admin' || me.type == 'root';
+  }
+
+  @override
+  Future<PodcastCheckResult> checkPodcastFeed(String itemId) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/api/podcasts/${Uri.encodeComponent(itemId)}/checknew',
+      options: Options(receiveTimeout: const Duration(seconds: 45)),
+    );
+    final episodes = res.data?['episodes'] as List<dynamic>? ?? const [];
+    return PodcastCheckResult(
+      newEpisodes: episodes.length,
+      queuedDownloads: episodes.length,
+    );
+  }
+
   /// Absolute URL for an item's cover image (auth via header in the image
   /// loader — see coverHeaders).
   @override

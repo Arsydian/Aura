@@ -220,6 +220,7 @@ class AuraWebApi implements AuraBackend {
   static const _refreshCallFlag = 'aura_refresh_call';
   static const _retriedFlag = 'aura_retried';
   static const _noRetryFlag = 'aura_no_retry';
+  static const _roleGatedFlag = 'aura_role_gated';
 
   /// AuraWeb sends no Retry-After; its docs say to back off for a minute.
   static const _refreshBackoff = Duration(minutes: 1);
@@ -307,7 +308,11 @@ class AuraWebApi implements AuraBackend {
     // Cloudflare Access answered instead of the Worker (HTML page, redirect),
     // or the Worker refused the service token (403 "forbidden"). Either way
     // no request from this device can succeed until it is paired again.
-    if (!isRefreshCall && _isServiceTokenRejection(error.response)) {
+    if (!isRefreshCall &&
+        _isServiceTokenRejection(
+          error.response,
+          roleGated: options.extra[_roleGatedFlag] == true,
+        )) {
       AuraLog.warn('aura-web', 'service token rejected ($status) — signing out');
       _authExpired = true;
       await _reportExpiry();
@@ -354,19 +359,35 @@ class AuraWebApi implements AuraBackend {
   }
 
   /// A 403 is the service token being refused when it is either an Access
-  /// HTML page (not JSON) or the Worker's JSON `forbidden` error. Aura only
-  /// calls endpoints every role may use, so a role refusal can't cause it.
-  static bool _isServiceTokenRejection(Response<dynamic>? response) {
+  /// HTML page (not JSON) or the Worker's JSON `forbidden` error. For
+  /// [roleGated] endpoints (such as manual podcast checks), a user-role
+  /// refusal also returns JSON `forbidden`, so only the service-token
+  /// rejection messages from `assertAuraServiceToken` sign the device out.
+  static bool _isServiceTokenRejection(
+    Response<dynamic>? response, {
+    bool roleGated = false,
+  }) {
     if (response == null) return false;
     final status = response.statusCode ?? 0;
     final isJson = response.headers.value(Headers.contentTypeHeader)?.contains('json') ?? false;
-    if (status == 403) return !isJson || _errorCode(response.data) == 'forbidden';
+    if (status == 403) {
+      if (!isJson) return true;
+      if (_errorCode(response.data) != 'forbidden') return false;
+      if (!roleGated) return true;
+      final message = (_errorMessage(response.data) ?? '').toLowerCase();
+      return message.contains('service token') || message.contains('aura app');
+    }
     // Access redirects unauthenticated requests to its login page.
     return status >= 300 && status < 400;
   }
 
   static String? _errorCode(Object? body) {
     if (body is Map && body['error'] is Map) return (body['error'] as Map)['code']?.toString();
+    return null;
+  }
+
+  static String? _errorMessage(Object? body) {
+    if (body is Map && body['error'] is Map) return (body['error'] as Map)['message']?.toString();
     return null;
   }
 
@@ -571,6 +592,28 @@ class AuraWebApi implements AuraBackend {
   Future<SearchResults> search(String libraryId, String query, {int limit = 12}) async {
     final res = await _get('/api/v1/search', {'q': query, 'library': libraryId});
     return mapSearch(res);
+  }
+
+  @override
+  Future<bool> canCheckPodcastFeed() async {
+    final res = await _get('/api/v1/me');
+    return res['permissions'] is List &&
+        (res['permissions'] as List).contains('podcast.subscribe');
+  }
+
+  @override
+  Future<PodcastCheckResult> checkPodcastFeed(String itemId) async {
+    final res = _json(await _dio.post<dynamic>(
+      '/api/v1/podcasts/${Uri.encodeComponent(itemId)}/check',
+      options: Options(
+        receiveTimeout: const Duration(seconds: 45),
+        extra: {_roleGatedFlag: true},
+      ),
+    ));
+    return PodcastCheckResult(
+      newEpisodes: (res['newEpisodes'] as num?)?.toInt() ?? 0,
+      queuedDownloads: (res['queuedDownloads'] as num?)?.toInt() ?? 0,
+    );
   }
 
   // ── Covers & artwork ──────────────────────────────────────────────────────
@@ -996,6 +1039,17 @@ class AuraWebApi implements AuraBackend {
         .toList();
     final mediaType = json['mediaType'] as String? ?? 'book';
     final tracks = json['tracks'];
+    final rawFeed = _map(json['feed']);
+    final rawFeedUrl = (rawFeed?['feedUrl'] as String?)?.trim();
+    final rawLastChecked = (rawFeed?['lastCheckedAt'] as num?)?.toInt();
+    final feed = (rawFeedUrl != null && rawFeedUrl.isNotEmpty)
+        ? PodcastFeedInfo(
+            feedUrl: rawFeedUrl,
+            autoDownload: rawFeed?['autoDownload'] as bool?,
+            lastCheckedAt: (rawLastChecked != null && rawLastChecked > 0) ? rawLastChecked : null,
+            lastError: rawFeed?['lastError'] as String?,
+          )
+        : null;
     return LibraryItem(
       id: json['id'] as String,
       libraryId: json['libraryId'] as String? ?? (mediaType == 'podcast' ? 'podcasts' : 'books'),
@@ -1023,6 +1077,7 @@ class AuraWebApi implements AuraBackend {
         chapters: _list(json['chapters']).map(mapChapter).toList(),
         episodes: _list(json['episodes']).map(mapEpisode).toList(),
         coverPath: json['coverUrl'] as String?,
+        feed: feed,
       ),
     );
   }

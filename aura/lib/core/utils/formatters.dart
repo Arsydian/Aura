@@ -22,3 +22,16 @@ String formatHoursMinutes(Duration d) {
 /// Percentage label for progress indicators ("63%").
 String formatPercent(double fraction) =>
     '${(fraction * 100).clamp(0, 100).round()}%';
+
+/// Human-friendly relative timestamp ("just now", "5m ago", "3h ago", "2d ago",
+/// or "YYYY-MM-DD" once at least a week old).
+String formatRelativeTime(int epochMillis, {DateTime? now}) {
+  final ref = now ?? DateTime.now();
+  final dt = DateTime.fromMillisecondsSinceEpoch(epochMillis);
+  final diff = ref.difference(dt);
+  if (diff.inSeconds < 60) return 'just now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+  if (diff.inHours < 24) return '${diff.inHours}h ago';
+  if (diff.inDays < 7) return '${diff.inDays}d ago';
+  return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+}

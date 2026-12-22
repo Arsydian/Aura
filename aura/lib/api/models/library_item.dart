@@ -83,6 +83,26 @@ class PodcastEpisode {
   /// Server-side download state of an unavailable episode ("available",
   /// "queued", "downloading", "failed"); null when not reported.
   final String? status;
+
+  /// True while the server is actively queuing or downloading this episode's
+  /// audio from the show's feed (AuraWeb).
+  bool get isServerFetching =>
+      !audioAvailable && (status == 'queued' || status == 'downloading');
+}
+
+/// Subscription/RSS feed metadata attached to a podcast item.
+class PodcastFeedInfo {
+  const PodcastFeedInfo({
+    required this.feedUrl,
+    this.autoDownload,
+    this.lastCheckedAt,
+    this.lastError,
+  });
+
+  final String feedUrl;
+  final bool? autoDownload;
+  final int? lastCheckedAt;
+  final String? lastError;
 }
 
 /// Grouped library-search results: title-matched items plus the author and
@@ -238,21 +258,36 @@ class Media {
     this.chapters = const [],
     this.episodes = const [],
     this.coverPath,
+    this.feed,
   });
 
-  factory Media.fromJson(Map<String, dynamic> json) => Media(
-        metadata: MediaMetadata.fromJson(json['metadata'] as Map<String, dynamic>? ?? const {}),
-        duration: (json['duration'] as num?)?.toDouble() ?? 0,
-        numTracks: (json['numTracks'] as num?)?.toInt() ?? 0,
-        numEpisodes: (json['numEpisodes'] as num?)?.toInt() ?? 0,
-        chapters: (json['chapters'] as List<dynamic>? ?? [])
-            .map((e) => Chapter.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        episodes: (json['episodes'] as List<dynamic>? ?? [])
-            .map((e) => PodcastEpisode.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        coverPath: json['coverPath'] as String?,
-      );
+  factory Media.fromJson(Map<String, dynamic> json) {
+    final metaJson = json['metadata'] as Map<String, dynamic>? ?? const {};
+    final rawFeedUrl = ((metaJson['feedUrl'] ?? metaJson['feedURL']) as String?)?.trim();
+    final rawLastCheck = (json['lastEpisodeCheck'] as num?)?.toInt();
+    final lastCheckedAt = (rawLastCheck != null && rawLastCheck > 0) ? rawLastCheck : null;
+    final feed = (rawFeedUrl != null && rawFeedUrl.isNotEmpty)
+        ? PodcastFeedInfo(
+            feedUrl: rawFeedUrl,
+            autoDownload: json['autoDownloadEpisodes'] as bool?,
+            lastCheckedAt: lastCheckedAt,
+          )
+        : null;
+    return Media(
+      metadata: MediaMetadata.fromJson(metaJson),
+      duration: (json['duration'] as num?)?.toDouble() ?? 0,
+      numTracks: (json['numTracks'] as num?)?.toInt() ?? 0,
+      numEpisodes: (json['numEpisodes'] as num?)?.toInt() ?? 0,
+      chapters: (json['chapters'] as List<dynamic>? ?? [])
+          .map((e) => Chapter.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      episodes: (json['episodes'] as List<dynamic>? ?? [])
+          .map((e) => PodcastEpisode.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      coverPath: json['coverPath'] as String?,
+      feed: feed,
+    );
+  }
 
   final MediaMetadata metadata;
 
@@ -263,6 +298,7 @@ class Media {
   final List<Chapter> chapters;
   final List<PodcastEpisode> episodes;
   final String? coverPath;
+  final PodcastFeedInfo? feed;
 }
 
 /// A library item: one audiobook or one podcast.
@@ -299,6 +335,7 @@ class LibraryItem {
   final bool playable;
 
   bool get isPodcast => mediaType == 'podcast';
+  bool get hasFeed => media.feed != null;
   MediaMetadata get metadata => media.metadata;
   Duration get duration => Duration(milliseconds: (media.duration * 1000).round());
 }

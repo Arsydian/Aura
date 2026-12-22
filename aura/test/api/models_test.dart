@@ -1,5 +1,6 @@
 // Parsing tests for the ABS API models, covering the shape differences
 // between minified (list) and expanded (detail) payloads.
+import 'package:aura/api/aura_backend.dart';
 import 'package:aura/api/models/library_item.dart';
 import 'package:aura/api/models/listening_stats.dart';
 import 'package:aura/api/models/media_progress.dart';
@@ -176,6 +177,74 @@ void main() {
 
     test('no listening at all yields zero', () {
       expect(const ListeningStats().streakDays(DateTime(2026, 6, 9)), 0);
+    });
+  });
+
+  group('podcast feed metadata', () {
+    test('parses feedUrl, feedURL, autoDownloadEpisodes, and lastEpisodeCheck', () {
+      final lower = Media.fromJson(const {
+        'metadata': {'title': 'Show A', 'feedUrl': '  https://example.com/a.xml  '},
+        'autoDownloadEpisodes': true,
+        'lastEpisodeCheck': 1750000000000,
+      });
+      expect(lower.feed?.feedUrl, 'https://example.com/a.xml');
+      expect(lower.feed?.autoDownload, isTrue);
+      expect(lower.feed?.lastCheckedAt, 1750000000000);
+
+      final upper = Media.fromJson(const {
+        'metadata': {'title': 'Show B', 'feedURL': 'https://example.com/b.xml'},
+        'autoDownloadEpisodes': false,
+        'lastEpisodeCheck': 0,
+      });
+      expect(upper.feed?.feedUrl, 'https://example.com/b.xml');
+      expect(upper.feed?.autoDownload, isFalse);
+      expect(upper.feed?.lastCheckedAt, isNull);
+
+      final blank = Media.fromJson(const {
+        'metadata': {'title': 'Show C', 'feedUrl': '   '},
+      });
+      expect(blank.feed, isNull);
+    });
+
+    test('PodcastEpisode.isServerFetching is true only for queued/downloading unavailable episodes', () {
+      expect(
+        const PodcastEpisode(id: '1', libraryItemId: 'p', title: 'q', audioAvailable: false, status: 'queued')
+            .isServerFetching,
+        isTrue,
+      );
+      expect(
+        const PodcastEpisode(id: '2', libraryItemId: 'p', title: 'd', audioAvailable: false, status: 'downloading')
+            .isServerFetching,
+        isTrue,
+      );
+      expect(
+        const PodcastEpisode(id: '3', libraryItemId: 'p', title: 'a', audioAvailable: false, status: 'available')
+            .isServerFetching,
+        isFalse,
+      );
+      expect(
+        const PodcastEpisode(id: '4', libraryItemId: 'p', title: 'f', audioAvailable: false, status: 'failed')
+            .isServerFetching,
+        isFalse,
+      );
+      expect(
+        const PodcastEpisode(id: '5', libraryItemId: 'p', title: 'ok', audioAvailable: true, status: 'queued')
+            .isServerFetching,
+        isFalse,
+      );
+    });
+
+    test('PodcastCheckResult.summary formats singular, plural, and download counts', () {
+      expect(const PodcastCheckResult(newEpisodes: 0, queuedDownloads: 0).summary, 'No new episodes');
+      expect(const PodcastCheckResult(newEpisodes: 1, queuedDownloads: 0).summary, '1 new episode');
+      expect(
+        const PodcastCheckResult(newEpisodes: 1, queuedDownloads: 1).summary,
+        '1 new episode, downloading 1',
+      );
+      expect(
+        const PodcastCheckResult(newEpisodes: 3, queuedDownloads: 2).summary,
+        '3 new episodes, downloading 2',
+      );
     });
   });
 }

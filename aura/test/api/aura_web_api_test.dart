@@ -646,6 +646,125 @@ void main() {
     });
   });
 
+  group('podcast feed checks', () {
+    test('mapItem parses feed metadata and treats null feed as absent', () {
+      final withFeed = build().mapItem(podcastDetail(lastError: 'HTTP 500'));
+      expect(withFeed.hasFeed, isTrue);
+      expect(withFeed.media.feed?.feedUrl, 'https://feeds.example.com/show.xml');
+      expect(withFeed.media.feed?.autoDownload, isTrue);
+      expect(withFeed.media.feed?.lastCheckedAt, 1796440000000);
+      expect(withFeed.media.feed?.lastError, 'HTTP 500');
+
+      final withoutFeed = build().mapItem(podcastDetail(withFeed: false));
+      expect(withoutFeed.hasFeed, isFalse);
+      expect(withoutFeed.media.feed, isNull);
+    });
+
+    test('canCheckPodcastFeed reads podcast.subscribe from GET /me', () async {
+      adapter.on('GET', '/api/v1/me', 200, {
+        'user': {'id': 'u1', 'email': 'a@b.c', 'name': null, 'role': 'power_user', 'timezone': null},
+        'permissions': ['listen', 'podcast.subscribe'],
+        'via': 'device',
+        'deviceId': 'dev1',
+      });
+      expect(await build().canCheckPodcastFeed(), isTrue);
+
+      adapter.scripts.clear();
+      adapter.on('GET', '/api/v1/me', 200, {
+        'user': {'id': 'u1', 'email': 'a@b.c', 'name': null, 'role': 'listener', 'timezone': null},
+        'permissions': ['listen'],
+        'via': 'device',
+        'deviceId': 'dev1',
+      });
+      expect(await build().canCheckPodcastFeed(), isFalse);
+    });
+
+    test('checkPodcastFeed POSTs to /podcasts/:id/check with auth headers', () async {
+      adapter.on('POST', '/api/v1/podcasts/pod1/check', 200, {
+        'newEpisodes': 3,
+        'queuedDownloads': 2,
+      });
+      final result = await build().checkPodcastFeed('pod1');
+      expect(result.newEpisodes, 3);
+      expect(result.queuedDownloads, 2);
+      expect(result.summary, '3 new episodes, downloading 2');
+
+      final req = adapter.seen.single;
+      expect(req.headers['CF-Access-Client-Id'], 'cid.access');
+      expect(req.headers['CF-Access-Client-Secret'], 'csecret');
+      expect(req.headers['Authorization'], 'Bearer at1.old');
+    });
+
+    test('checkPodcastFeed refreshes once and retries on 401', () async {
+      adapter.handle('POST', '/api/v1/podcasts/pod1/check', (o) {
+        return o.headers['Authorization'] == 'Bearer at1.new'
+            ? FakeAdapter.json({'newEpisodes': 1, 'queuedDownloads': 0})
+            : FakeAdapter.json({'error': {'code': 'unauthorized', 'message': 'expired'}}, 401);
+      });
+      adapter.on('POST', '/api/v1/auth/refresh', 200,
+          tokenPair(access: 'at1.new', refresh: 'refresh-new-0123456789'));
+
+      final result = await build().checkPodcastFeed('pod1');
+      expect(result.newEpisodes, 1);
+      expect(result.queuedDownloads, 0);
+      expect(adapter.requestsTo('/api/v1/auth/refresh'), hasLength(1));
+    });
+
+    test('role-denied 403 does not sign out the device', () async {
+      adapter.on('POST', '/api/v1/podcasts/pod1/check', 403, {
+        'error': {'code': 'forbidden', 'message': "You don't have permission to do that"}
+      });
+      await expectLater(
+        build().checkPodcastFeed('pod1'),
+        throwsA(isA<DioException>().having((e) => e.response?.statusCode, 'status', 403)),
+      );
+      expect(expiries, 0);
+    });
+
+    test('service-token 403 and HTML 403 still sign out the device', () async {
+      adapter.on('POST', '/api/v1/podcasts/pod1/check', 403, {
+        'error': {'code': 'forbidden', 'message': 'Unknown service token'}
+      });
+      await expectLater(
+        build().checkPodcastFeed('pod1'),
+        throwsA(isA<DioException>()
+            .having((e) => e.error, 'error', isA<AuraWebServiceTokenRejected>())),
+      );
+      expect(expiries, 1);
+
+      adapter.scripts.clear();
+      expiries = 0;
+      adapter.handle(
+        'POST',
+        '/api/v1/podcasts/pod1/check',
+        (_) => ResponseBody.fromString('<html>Forbidden</html>', 403, headers: {
+          Headers.contentTypeHeader: ['text/html'],
+        }),
+      );
+      await expectLater(
+        build().checkPodcastFeed('pod1'),
+        throwsA(isA<DioException>()
+            .having((e) => e.error, 'error', isA<AuraWebServiceTokenRejected>())),
+      );
+      expect(expiries, 1);
+    });
+
+    test('502 preserves the server error message', () async {
+      adapter.on('POST', '/api/v1/podcasts/pod1/check', 502, {
+        'error': {'code': 'unavailable', 'message': 'Feed returned HTTP 500'}
+      });
+      await expectLater(
+        build().checkPodcastFeed('pod1'),
+        throwsA(isA<DioException>().having(
+          (e) => (e.response?.data as Map)['error']['message'],
+          'message',
+          'Feed returned HTTP 500',
+        )),
+      );
+      expect(expiries, 0);
+    });
+  });
+
   test('AuraWebApi reports itself as a sessionless AuraWeb backend', () {
     final AuraBackend api = build();
     expect(api.kind, BackendKind.auraweb);
